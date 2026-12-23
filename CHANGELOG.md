@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.3
+## 2.1.3 (23 December 2026)
 **Security**
 - The public magnet cache is gone, on Android and Windows. It asked itorrents.org, which attackers took over in 2026 to spread malware. It was on by default on Android. BITTI checked every answer against the magnet's hash, so an altered torrent would have been refused, but the site could see your IP address and the torrent's hash.
 - A magnet link that names itorrents.org as its source is no longer followed there. File lists come from peers.
