@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 (23 December 2026)
+- Mbed TLS 3.6.8 (was 3.6.2) with a year of security fixes. The nightly check found it.
+- One WebTorrent tracker that no longer answers was removed from the defaults.
+
 ## 2.1.0 (23 December 2026)
 **New**
 - Browser peers: BITTI speaks WebTorrent. People who download inside a web page can join your swarm, and you can get pieces from them. On by default, off while a proxy or a fixed network adapter is set.

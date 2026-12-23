@@ -7,7 +7,7 @@ set -e
 R="$(cd "$(dirname "$0")/../.." && pwd)"; A=$R/android; APP=$A/app; B=$R/build/android/apk; OUT=$R/build/android
 JAR=${ANDROID_JAR:?set ANDROID_JAR to platforms/android-36/android.jar}; BT=${BUILD_TOOLS:?set BUILD_TOOLS to the build-tools directory}; export PATH=$BT:$PATH
 rm -rf $B; mkdir -p $B/gen $B/classes $B/lib/arm64-v8a
-aapt package -f -M $APP/AndroidManifest.xml -S $APP/res -I $JAR -J $B/gen --min-sdk-version 26 --target-sdk-version 35 --version-code 210 --version-name 2.1.0 -F $B/base.apk
+aapt package -f -M $APP/AndroidManifest.xml -S $APP/res -I $JAR -J $B/gen --min-sdk-version 26 --target-sdk-version 35 --version-code 211 --version-name 2.1.1 -F $B/base.apk
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath $JAR -d $B/classes $(find $B/gen -name R.java) $APP/src/com/manojbhat/bitti/*.java
 mkdir -p $B/dexout; d8 --release --min-api 26 --lib $JAR --output $B/dexout $(find $B/classes -name "*.class"); cp $B/dexout/classes.dex $B/classes.dex
 cp $OUT/libbitti.so $B/lib/arm64-v8a/libbitti.so

@@ -6,7 +6,7 @@
 set -euo pipefail
 T=${1:?linux|windows|android}; O=$(mkdir -p "${2:?out dir}" && cd "$2" && pwd); S=${RTC_SRC:-$O/src}; mkdir -p "$S"
 LDC=a782fe7d2863baa2c1221801e61476c6c2e4f6cf
-[ -d "$S/mbed" ] || git clone -q --depth 1 --branch mbedtls-3.6.2 --recurse-submodules --shallow-submodules https://github.com/Mbed-TLS/mbedtls.git "$S/mbed"
+[ -d "$S/mbed-3.6.8" ] || git clone -q --depth 1 --branch mbedtls-3.6.8 --recurse-submodules --shallow-submodules https://github.com/Mbed-TLS/mbedtls.git "$S/mbed-3.6.8"
 if [ ! -d "$S/libdatachannel" ]; then git clone -q --filter=blob:none https://github.com/paullouisageneau/libdatachannel.git "$S/libdatachannel"; git -C "$S/libdatachannel" checkout -q $LDC; git -C "$S/libdatachannel" submodule update -q --init --depth 1 deps/plog deps/usrsctp deps/libjuice deps/json; fi
 X=(-G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 )
 case $T in
@@ -17,7 +17,7 @@ case $T in
   *) echo "linux, windows or android"; exit 1;;
 esac
 # sessions run on several threads (PSA keys are shared), so Mbed TLS gets its locks; the data channel code expects the DTLS-SRTP option
-C="$O/mbed-src"; rm -rf "$C"; cp -r "$S/mbed" "$C"
+C="$O/mbed-src"; rm -rf "$C"; cp -r "$S/mbed-3.6.8" "$C"
 for o in MBEDTLS_THREADING_C MBEDTLS_THREADING_PTHREAD MBEDTLS_SSL_DTLS_SRTP; do python3 "$C/scripts/config.py" -f "$C/include/mbedtls/mbedtls_config.h" set $o; done
 # WebSocket certificates are checked on Windows too when a CA file is given (upstream skips it there)
 sed -i 's/if (std::exchange(verify, false)) {/if (!config.caCertificatePemFile \&\& std::exchange(verify, false)) {/' "$S/libdatachannel/src/impl/websocket.cpp"

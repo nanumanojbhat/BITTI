@@ -28,7 +28,7 @@ jobs:
           & $kit.FullName pack /d p /p "out\BITTI-$v-store.msix" /o; if ($LASTEXITCODE) { exit 1 }
           # try it here with a throwaway certificate
           Copy-Item "out\BITTI-$v-store.msix" t.msix; $c = New-SelfSignedCertificate -Type Custom -Subject $env:P -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
-          Export-Certificate $c -FilePath c.cer | Out-Null; Import-Certificate c.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Export-Certificate -Cert "Cert:\CurrentUser\My\$($c.Thumbprint)" -FilePath c.cer | Out-Null; Import-Certificate c.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           & (Join-Path $kit.DirectoryName signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint t.msix; if ($LASTEXITCODE) { exit 1 }
           Add-AppxPackage t.msix; $a = Get-AppxPackage $env:N; "installed: $($a.PackageFullName)"
           Start-Process "shell:AppsFolder\$($a.PackageFamilyName)!BITTI"; Start-Sleep 8; $q = Get-Process BITTI -ErrorAction SilentlyContinue; if (-not $q) { throw 'the packaged app did not start' }; "running from $($q.Path)"

@@ -1,0 +1,31 @@
+name: update-test
+# On a real Windows machine: install the release before the newest one, let BITTI find the new one, press "Update now", and check what is installed afterwards.
+on:
+  release: { types: [published] }
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  update:
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - run: |
+          $rel = gh release list -R $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases -L 5 --json tagName -q '.[].tagName'; $new = $rel[0]; $old = $rel[1]; "from $old to $new"
+          gh release download $old -R $env:GITHUB_REPOSITORY -p 'BITTI-Setup-*.exe' -D o; $s = (Get-ChildItem o -Filter *.exe).FullName; Start-Process $s -ArgumentList '/S' -Wait
+          function Ver { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*').DisplayVersion }
+          "installed: $(Ver)"; $exe = Join-Path (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*').InstallLocation 'BITTI.exe'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int L,T,Rt,B;}[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);}'
+          New-Item -ItemType Directory shots | Out-Null
+          function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.X, $b.Y, 0, 0, $m.Size); $m.Save("$PWD\shots\$n.png"); $m }
+          $p = Start-Process $exe -PassThru; Start-Sleep 55; $p.Refresh(); $h = $p.MainWindowHandle; [W]::SetForegroundWindow($h) | Out-Null; $m = Shot 'offer'
+          # the button of the notice at the bottom of the window is the only text in the accent colour there: click its middle
+          $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null; $hit = @()
+          for ($y = [int]($r.T + ($r.B - $r.T) * 0.62); $y -lt $r.B - 34; $y += 2) { for ($x = $r.L + 260; $x -lt $r.Rt - 10; $x += 2) { $c = $m.GetPixel($x, $y); if ($c.B -gt 200 -and $c.B - $c.R -gt 90 -and $c.G -lt 175) { $hit += ,@($x, $y) } } }
+          "accent points: $($hit.Count)"; if ($hit.Count) { $row = ($hit | Group-Object { [int]($_[1] / 24) } | Sort-Object Count -Descending | Select-Object -First 1).Group; $cx = [int](($row | % { $_[0] } | Measure-Object -Average).Average); $cy = [int](($row | % { $_[1] } | Measure-Object -Average).Average); "click $cx,$cy"; [W]::SetCursorPos($cx, $cy) | Out-Null; Start-Sleep -Milliseconds 400; [W]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
+          $ok = $false; for ($i = 0; $i -lt 30; $i++) { Start-Sleep 2; if ("v$(Ver)" -eq $new) { $ok = $true; break } }; Start-Sleep 6; Shot 'after' | Out-Null
+          "now installed: $(Ver)"; $q = Get-Process BITTI -ErrorAction SilentlyContinue; "running again: $([bool]$q)"; if (-not $ok -or -not $q) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-screens, path: shots }

@@ -8,7 +8,7 @@
 // (RtcTick / RtcPump, g_cs held) owns all decisions. One bridge thread moves bytes. g_mx is never held while calling into libdatachannel.
 #include "internal.h"
 #include "brand.h"
-static const std::vector<std::string> kWsTrackers = { "wss://tracker.openwebtorrent.com", "wss://tracker.webtorrent.dev", "wss://tracker.btorrent.xyz" };
+static const std::vector<std::string> kWsTrackers = { "wss://tracker.openwebtorrent.com", "wss://tracker.webtorrent.dev" };
 const std::vector<std::string>& RtcDefaultTrackers() { return kWsTrackers; }
 #undef send   // winshim.h wraps the socket call; the WebRTC classes have methods of the same name
 #ifndef MSG_NOSIGNAL
