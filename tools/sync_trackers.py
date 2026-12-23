@@ -8,7 +8,6 @@ R = "https://raw.githubusercontent.com/"
 SOURCES = {
     "ngosang/trackerslist": [R + "ngosang/trackerslist/master/trackers_all.txt"],
     "XIU2/TrackersListCollection": [R + "XIU2/TrackersListCollection/master/all.txt"],
-    "hezhijie0327/Trackerslist": [R + "hezhijie0327/Trackerslist/main/trackerslist_tracker.txt"],
     "DeSireFire/animeTrackerList": [R + "DeSireFire/animeTrackerList/master/AT_all.txt"],
     "newtrackon.com": ["https://newtrackon.com/api/stable"],
     "cf.trackerslist.com": ["https://cf.trackerslist.com/all.txt"],

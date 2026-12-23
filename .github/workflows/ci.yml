@@ -16,6 +16,9 @@ jobs:
         run: |
           mkdir /tmp/wt && cd /tmp/wt && npm init -y >/dev/null && npm i webtorrent@3 bittorrent-tracker@11 && cd - && pip install -q playwright && playwright install --with-deps chromium
           WT_DIR=/tmp/wt python3 tests/engine/test_webtorrent.py build/linux/bittid
+      - name: One minute in the public swarm (report only)
+        continue-on-error: true
+        run: timeout 150 python3 tests/engine/real_swarm.py build/linux/bittid
   windows-build:
     runs-on: ubuntu-latest
     steps:
@@ -55,6 +58,11 @@ jobs:
           mkdir wt | Out-Null; cd wt; npm init -y | Out-Null; npm i webtorrent@3 bittorrent-tracker@11; cd ..; pip install -q playwright; playwright install chromium
           $env:WT_DIR = "$PWD\wt"; $env:DL_WIN = "$env:RUNNER_TEMP\dl"; Remove-Item "$env:APPDATA\BITTI" -Recurse -Force -ErrorAction SilentlyContinue
           python tests/engine/test_windows_app.py $env:EXE $env:APPDATA; if ($LASTEXITCODE) { exit 1 }
+      - name: One minute in the public swarm (report only)
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          Remove-Item "$env:APPDATA\BITTI" -Recurse -Force -ErrorAction SilentlyContinue; python tests/engine/real_swarm.py $env:EXE $env:APPDATA
       - name: Uninstall
         run: |
           $u = Get-ChildItem (Split-Path $env:EXE) -Filter 'Uninstall*.exe'; Start-Process $u.FullName -ArgumentList '/uninstall','/S' -Wait; Start-Sleep 5

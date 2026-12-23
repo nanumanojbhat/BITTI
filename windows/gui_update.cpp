@@ -8,6 +8,9 @@ static const UINT WM_UPDATE_DONE = WM_APP + 15;
 struct UpdJob { bool manual = false, get = false, ok = false; UpdateInfo u; std::wstring text, file; };
 static bool g_updBusy = false; static UpdateInfo g_upd;
 
+// the Microsoft Store copy is updated by the Store; replacing it from here would break the package
+static bool FromStore() { static const bool r = [] { typedef LONG (WINAPI* F)(UINT32*, PWSTR); F f = (F)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentPackageFullName"); UINT32 n = 0; return f && f(&n, nullptr) == ERROR_INSUFFICIENT_BUFFER; }(); return r; }
+
 static DWORD WINAPI UpdWorker(LPVOID a) {
     UpdJob* j = (UpdJob*)a;
     if (!j->get) j->ok = eng::UpdateLookup(APP_UPDATE_A, "windows", j->u, j->text);
@@ -30,10 +33,10 @@ static void UpdInstall() {
     if (Life_RunningAsPortable()) { ShellExecuteW(nullptr, L"open", FromUtf8(APP_RELEASES_A "latest").c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
     UpdJob* j = new UpdJob; j->get = true; j->u = g_upd; UpdStart(j); ShowToast(L"Downloading BITTI " + FromUtf8(g_upd.version) + L"\x2026", L"", nullptr, 120000);
 }
-void UpdateCheckNow() { if (g_updBusy) return; UpdJob* j = new UpdJob; j->manual = true; UpdStart(j); ShowToast(L"Looking for an update\x2026", L"", nullptr, 30000); }
+void UpdateCheckNow() { if (g_updBusy) return; if (FromStore()) { ShowToast(L"The Microsoft Store keeps this copy up to date"); return; } UpdJob* j = new UpdJob; j->manual = true; UpdStart(j); ShowToast(L"Looking for an update\x2026", L"", nullptr, 30000); }
 void UpdateDaily() { // called on every refresh; the network is touched at most once in 24 hours
     static unsigned long long born = GetTickCount64(), last = 0; unsigned long long now = GetTickCount64();
-    if (now - born < 45000 || (last && now - last < 3600000) || g_updBusy) return;
+    if (now - born < 45000 || (last && now - last < 3600000) || g_updBusy || FromStore()) return;
     last = now; Settings s = eng::GetSettings(); if (!s.XBool("auto_update", true)) return;
     int day = (int)(time(nullptr) / 86400); if (s.XInt("update_day", 0) == day) return;
     s.XSet("update_day", day); eng::SetSettings(s); UpdStart(new UpdJob);

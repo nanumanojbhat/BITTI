@@ -1,0 +1,36 @@
+name: store-package
+# Makes the MSIX for the Microsoft Store. The Store signs it with Microsoft's own certificate, so people who install from there see no warning.
+# Name and publisher come from Partner Center (Product identity). With the defaults it is only a test package.
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: 'Package/Identity/Name', default: 'ManojBhat.BITTI' }
+      publisher: { description: 'Package/Identity/Publisher', default: 'CN=BITTI Test' }
+      display: { description: 'Publisher display name', default: 'Manoj Bhat' }
+  push: { branches: [main], paths: ['packaging/store/**', '.github/workflows/store.yml'] }
+permissions: { contents: read, actions: read }
+jobs:
+  msix:
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    env: { GH_TOKEN: '${{ github.token }}', N: "${{ inputs.name || 'ManojBhat.BITTI' }}", P: "${{ inputs.publisher || 'CN=BITTI Test' }}", D: "${{ inputs.display || 'Manoj Bhat' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take BITTI.exe from the last tested build
+        run: |
+          $id = gh run list -R $env:GITHUB_REPOSITORY -w ci -b main -s success -L 1 --json databaseId -q '.[0].databaseId'; gh run download $id -R $env:GITHUB_REPOSITORY -n windows -D w
+      - run: |
+          Add-Type -AssemblyName System.Drawing; New-Item -ItemType Directory p\Assets | Out-Null; Copy-Item (Get-ChildItem w -Recurse -Filter BITTI.exe).FullName p\
+          foreach ($x in @(@('Store',50),@('Square44',44),@('Square150',150))) { $s=[Drawing.Image]::FromFile("$PWD\docs\img\icon.png"); $b=New-Object Drawing.Bitmap $x[1],$x[1]; $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $g.DrawImage($s,0,0,$x[1],$x[1]); $b.Save("$PWD\p\Assets\$($x[0]).png") }
+          $v = (Select-String engine\brand.h -Pattern 'APP_VERSION_A\s+"([\d.]+)"').Matches[0].Groups[1].Value
+          (Get-Content packaging\store\AppxManifest.xml -Raw).Replace('@NAME@',$env:N).Replace('@PUBLISHER@',$env:P).Replace('@DISPLAY@',$env:D).Replace('@VERSION@',$v) | Set-Content p\AppxManifest.xml -Encoding utf8
+          $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1; New-Item -ItemType Directory out | Out-Null
+          & $kit.FullName pack /d p /p "out\BITTI-$v-store.msix" /o; if ($LASTEXITCODE) { exit 1 }
+          # try it here with a throwaway certificate
+          Copy-Item "out\BITTI-$v-store.msix" t.msix; $c = New-SelfSignedCertificate -Type Custom -Subject $env:P -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate $c -FilePath c.cer | Out-Null; Import-Certificate c.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          & (Join-Path $kit.DirectoryName signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint t.msix; if ($LASTEXITCODE) { exit 1 }
+          Add-AppxPackage t.msix; $a = Get-AppxPackage $env:N; "installed: $($a.PackageFullName)"
+          Start-Process "shell:AppsFolder\$($a.PackageFamilyName)!BITTI"; Start-Sleep 8; $q = Get-Process BITTI -ErrorAction SilentlyContinue; if (-not $q) { throw 'the packaged app did not start' }; "running from $($q.Path)"
+      - uses: actions/upload-artifact@v4
+        with: { name: store-package, path: out }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 (23 December 2026)
+**New**
+- Browser peers: BITTI speaks WebTorrent. People who download inside a web page can join your swarm, and you can get pieces from them. On by default, off while a proxy or a fixed network adapter is set.
+- Tracker lists of other projects are collected and tested every day; BITTI prefers the ones that answered.
+- Two more signatures on every release (Sigstore and GitHub attestation) and a software bill of materials.
+- Links to the project page in both apps, the setup, the Windows app list and the browser extension.
+- Setup is half the size it would be: the program inside is packed.
+
+**Tested on a real Windows machine** for the first time: setup, firewall rule, app, browser peers both ways, uninstall. This runs on every change.
+
 ## 2.0.0 (23 December 2026)
 **New**
 - Can it finish: every torrent and file shows which pieces no connected peer has.

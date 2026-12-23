@@ -147,3 +147,6 @@ Every piece is checked against the torrent's own hash before it is written.
 `url` must be https. An entry without an https link and a 64-digit checksum is never offered.
 
 Settings: `minFreeMB` (stop before the disk is full), `fakeGuard`, `excludeRegex` (a leading `(?i)` is accepted).
+
+## 2.1.0
+`webrtc` (bool, settings.get / set): browser (WebTorrent) peers. `torrents.peers.transport` can be `WebRTC`. `torrents.trackers` lists `wss://` trackers too.
