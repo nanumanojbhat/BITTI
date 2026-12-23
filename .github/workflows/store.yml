@@ -8,14 +8,18 @@ on:
       publisher: { description: 'Package/Identity/Publisher', default: 'CN=BITTI Test' }
       display: { description: 'Publisher display name', default: 'Manoj Bhat' }
   push: { branches: [main], paths: ['packaging/store/**', '.github/workflows/store.yml'] }
-permissions: { contents: read, actions: read }
+permissions: {}
+concurrency: { group: '${{ github.workflow }}', cancel-in-progress: true }
 jobs:
   msix:
     runs-on: windows-latest
+    timeout-minutes: 30
+    permissions: { contents: read, actions: read }
     defaults: { run: { shell: powershell } }
     env: { GH_TOKEN: '${{ github.token }}', N: "${{ inputs.name || 'ManojBhat.BITTI' }}", P: "${{ inputs.publisher || 'CN=BITTI Test' }}", D: "${{ inputs.display || 'Manoj Bhat' }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Take BITTI.exe from the last tested build
         run: |
           $id = gh run list -R $env:GITHUB_REPOSITORY -w ci -b main -s success -L 1 --json databaseId -q '.[0].databaseId'; gh run download $id -R $env:GITHUB_REPOSITORY -n windows -D w
@@ -32,5 +36,5 @@ jobs:
           & (Join-Path $kit.DirectoryName signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint t.msix; if ($LASTEXITCODE) { exit 1 }
           Add-AppxPackage t.msix; $a = Get-AppxPackage $env:N; "installed: $($a.PackageFullName)"
           Start-Process "shell:AppsFolder\$($a.PackageFamilyName)!BITTI"; Start-Sleep 8; $q = Get-Process BITTI -ErrorAction SilentlyContinue; if (-not $q) { throw 'the packaged app did not start' }; "running from $($q.Path)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: store-package, path: out }

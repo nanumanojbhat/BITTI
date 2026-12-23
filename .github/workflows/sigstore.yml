@@ -3,26 +3,35 @@ name: sigstore
 # This says "the BITTI repository vouches for these exact files". It does not say they were built here: the release is built and signed by its author.
 on:
   release: { types: [published] }
-  workflow_dispatch: { inputs: { tag: { description: 'release tag', required: true } } }
-permissions: { contents: write, id-token: write, attestations: write }
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release tag', required: true }
+      upload: { description: 'replace the signatures on the release', type: boolean, default: false }
+permissions: {}
+concurrency: { group: sigstore, cancel-in-progress: false }
 jobs:
   sign:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write, id-token: write, attestations: write }
     env: { TAG: '${{ github.event.release.tag_name || inputs.tag }}', GH_TOKEN: '${{ github.token }}' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Download and check against the key in the repository
         run: |
           mkdir d && gh release download "$TAG" -D d -R "$GITHUB_REPOSITORY" && cd d
           echo "bitti-release $(cut -d' ' -f1-2 ../keys/bitti-release-ed25519.pub)" > /tmp/signers
           ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt
           echo '{"checked":"OpenSSH signature of SHA256SUMS.txt with keys/bitti-release-ed25519.pub","tag":"'"$TAG"'"}' > /tmp/pred.json
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - run: |
           cd d && for f in *.exe *.apk SHA256SUMS.txt; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"; done
-          gh release upload "$TAG" *.sigstore.json -R "$GITHUB_REPOSITORY" --clobber
-      - uses: actions/attest@v2
+          for f in *.exe *.apk SHA256SUMS.txt; do cosign verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "^https://github.com/$GITHUB_REPOSITORY/" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"; done
+      - if: github.event_name == 'release' || inputs.upload
+        run: cd d && gh release upload "$TAG" ./*.sigstore.json -R "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with: { subject-path: "d/*.exe\nd/*.apk", predicate-type: 'https://nanumanojbhat.github.io/BITTI/signed-release/v1', predicate-path: /tmp/pred.json }
       - if: hashFiles('d/sbom.spdx.json') != ''
-        uses: actions/attest-sbom@v2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with: { subject-path: "d/*.exe\nd/*.apk", sbom-path: d/sbom.spdx.json }

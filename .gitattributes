@@ -1,0 +1,12 @@
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.png binary
+*.webp binary
+*.ico binary
+*.woff2 binary
+engine/trackers_builtin.inc linguist-generated
+windows/icons_vec.inc linguist-generated
+tests/deps/*.txt linguist-generated
+tests/deps/package-lock.json linguist-generated
+keys/** -text

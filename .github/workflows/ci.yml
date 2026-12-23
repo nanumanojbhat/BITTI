@@ -1,50 +1,126 @@
 name: ci
-on: [push, pull_request]
+on:
+  push: { branches-ignore: [data, stats, 'dependabot/**'] }
+  pull_request:
+permissions: {}
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
 jobs:
+  checks: # no compiling: workflows, licences, version numbers, and nothing secret in the tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.13' }
+      - run: pip install -q --require-hashes -r tests/deps/lint.txt
+      - run: zizmor --offline .github
+      - run: reuse lint
+      - run: python3 tools/bump_version.py --check
+      - name: No keys, no built files
+        run: |
+          B=$(git ls-files | grep -iE '\.(jks|keystore|p12|pfx|key|pass|exe|apk|idsig)$' || true); [ -z "$B" ] || { echo "must not be here: $B"; exit 1; }
+          ! git grep -nIE -e '-----BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.github/workflows/ci.yml'
+      - run: git ls-files '*.sh' | xargs -n1 bash -n
   engine-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.13' }   # libtorrent has no package for newer ones yet
       - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: /tmp/rtc-linux, key: "rtc-linux-${{ hashFiles('tools/build_rtc.sh') }}" }
       - run: test -f /tmp/rtc-linux/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh linux /tmp/rtc-linux && rm -rf /tmp/rtc-linux/b-* /tmp/rtc-linux/mbed-src)
       - run: RTC_DIR=/tmp/rtc-linux bash tests/engine/build_native.sh
       - run: build/linux/unit
       - run: sudo python3 tests/engine/test_swarm.py build/linux/bittid   # root: one test plugs in a pretend drive under /mnt
+      - run: python3 tests/engine/test_daemon.py build/linux/bittid
       - name: Hybrid torrents against libtorrent
-        run: pip install -q libtorrent && python3 tests/engine/test_hybrid.py build/linux/bittid
+        run: pip install -q --require-hashes -r tests/deps/hybrid.txt && python3 tests/engine/test_hybrid.py build/linux/bittid
       - name: VPN drop, VPN reconnect and proxies, every packet counted
         run: sudo python3 tests/engine/test_network.py build/linux/bittid
       - name: Real WebTorrent in a real Chromium
-        run: |
-          mkdir /tmp/wt && cd /tmp/wt && npm init -y >/dev/null && npm i webtorrent@3 bittorrent-tracker@11 && cd - && pip install -q playwright && playwright install --with-deps chromium
-          WT_DIR=/tmp/wt python3 tests/engine/test_webtorrent.py build/linux/bittid
+        run: bash tests/deps/setup.sh && playwright install --with-deps chromium && WT_DIR=tests/deps python3 tests/engine/test_webtorrent.py build/linux/bittid
       - name: One minute in the public swarm (report only)
         continue-on-error: true
         run: timeout 150 python3 tests/engine/real_swarm.py build/linux/bittid
+  engine-memory: # the same engine with AddressSanitizer and UBSan watching every memory access
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env: { ASAN_OPTIONS: 'detect_leaks=0:log_path=/tmp/san/a', UBSAN_OPTIONS: 'print_stacktrace=1:log_path=/tmp/san/u', SAN: '-fsanitize=address,undefined -g' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build && mkdir -m 777 /tmp/san
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: /tmp/rtc-linux, key: "rtc-linux-${{ hashFiles('tools/build_rtc.sh') }}" }
+      - run: test -f /tmp/rtc-linux/lib/libdatachannel.a || (SAN='' RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh linux /tmp/rtc-linux && rm -rf /tmp/rtc-linux/b-* /tmp/rtc-linux/mbed-src)
+      - run: RTC_DIR=/tmp/rtc-linux bash tests/engine/build_native.sh && nm build/linux/bittid | grep -q __asan_report
+      - run: build/linux/unit
+      - run: sudo --preserve-env=ASAN_OPTIONS,UBSAN_OPTIONS python3 tests/engine/test_swarm.py build/linux/bittid
+      - run: python3 tests/engine/test_daemon.py build/linux/bittid
+      - name: Anything the sanitizers saw
+        if: always()
+        run: if [ -n "$(ls -A /tmp/san)" ]; then sudo cat /tmp/san/*; exit 1; fi
+  android: # engine for phones under an emulated ARM processor, and every screen of the app opened on it
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build g++-aarch64-linux-gnu qemu-user-static
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: /tmp/rtc-android, key: "rtc-android-${{ hashFiles('tools/build_rtc.sh') }}" }
+      - run: test -f /tmp/rtc-android/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh android /tmp/rtc-android && rm -rf /tmp/rtc-android/b-* /tmp/rtc-android/mbed-src)
+      - run: RTC_DIR=/tmp/rtc-android bash android/build_daemon.sh
+      - name: Build the APK (throw-away key)
+        run: |
+          J=$(find "$ANDROID_HOME/platforms" -path '*/android-36*/android.jar' | sort -V | tail -1); T=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -name '3[5-9].*' | sort -V | tail -1); echo "$J $T"
+          export ANDROID_JAR=$J BUILD_TOOLS=$T; echo "ANDROID_JAR=$J" >> "$GITHUB_ENV"; bash android/app/build.sh
+          printf '#!/bin/sh\nexec qemu-aarch64-static %s/build/android/libbitti.so "$@"\n' "$PWD" > /tmp/phone && chmod +x /tmp/phone
+      - run: python3 tests/engine/test_daemon.py /tmp/phone
+      - name: Screens
+        run: |
+          mvn -q -B -f tests/android/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+          python3 tests/android/phone.py /tmp/phone 22900 > /tmp/phone.key & 
+          for _ in $(seq 60); do [ -s /tmp/phone.key ] && break; sleep 1; done
+          BITTI_RPC_PORT=22900 BITTI_RPC_KEY=$(cat /tmp/phone.key) ROBO_CP=/tmp/cp.txt BITTI_SHOTS=/tmp/shots bash tests/android/run.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: android-screens, path: /tmp/shots, retention-days: 14 }
   windows-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64 ninja-build
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: /tmp/rtc-windows, key: "rtc-windows-${{ hashFiles('tools/build_rtc.sh') }}" }
       - run: test -f /tmp/rtc-windows/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh windows /tmp/rtc-windows && rm -rf /tmp/rtc-windows/b-* /tmp/rtc-windows/mbed-src)
       - run: RTC_DIR=/tmp/rtc-windows sh windows/build.sh
       - run: sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" "$(grep -oE 'APP_VERSION_A +"[0-9.]+' engine/brand.h | grep -oE '[0-9.]+$')"
       - run: g++ -O2 tests/engine/unpack.cpp -o /tmp/unpack && /tmp/unpack packaging/windows-installer/build/payload.bin windows/BITTI.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: windows, path: "windows/BITTI.exe\npackaging/windows-installer/BITTI-Setup.exe" }
   real-windows:
     needs: windows-build
     runs-on: windows-latest
+    timeout-minutes: 40
+    permissions: { contents: read }
     defaults: { run: { shell: pwsh } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: windows, path: w }
       - name: Install, look, check
         run: |
@@ -64,8 +140,8 @@ jobs:
           Start-Process $exe; Start-Sleep 8; Shot app; Get-Process BITTI | Format-Table Id, WorkingSet64; Stop-Process -Name BITTI -Force; Start-Sleep 2
       - name: BITTI.exe against real WebTorrent in a real Chromium
         run: |
-          mkdir wt | Out-Null; cd wt; npm init -y | Out-Null; npm i webtorrent@3 bittorrent-tracker@11; cd ..; pip install -q playwright; playwright install chromium
-          $env:WT_DIR = "$PWD\wt"; $env:DL_WIN = "$env:RUNNER_TEMP\dl"; Remove-Item "$env:APPDATA\BITTI" -Recurse -Force -ErrorAction SilentlyContinue
+          bash tests/deps/setup.sh; if ($LASTEXITCODE) { exit 1 }; playwright install chromium
+          $env:WT_DIR = "$PWD\tests\deps"; $env:DL_WIN = "$env:RUNNER_TEMP\dl"; Remove-Item "$env:APPDATA\BITTI" -Recurse -Force -ErrorAction SilentlyContinue
           python tests/engine/test_windows_app.py $env:EXE $env:APPDATA; if ($LASTEXITCODE) { exit 1 }
       - name: One minute in the public swarm (report only)
         continue-on-error: true
@@ -77,5 +153,5 @@ jobs:
           $u = Get-ChildItem (Split-Path $env:EXE) -Filter 'Uninstall*.exe'; Start-Process $u.FullName -ArgumentList '/uninstall','/S' -Wait; Start-Sleep 5
           if (Test-Path $env:EXE) { throw 'still there' }; 'removed'
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: windows-screens, path: shots }

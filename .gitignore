@@ -13,3 +13,4 @@ dist/
 *.pass
 *.idsig
 update.json
+node_modules/

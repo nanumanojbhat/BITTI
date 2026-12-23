@@ -1,0 +1,19 @@
+name: Something is broken
+description: What went wrong, so it can be made to go wrong again
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: { label: BITTI version, placeholder: '2.1.3 (Settings, About)' }
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes: { label: System, options: [Windows 11, Windows 10, Android] }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: 'What you did, what you saw, what you expected. Pictures help. Leave out private things: tracker passkeys, your IP address, file names you would rather not share.' }
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: 'Phone model, VPN or proxy, if any' }

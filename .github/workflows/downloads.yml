@@ -3,10 +3,13 @@ on:
   schedule: [{ cron: '23 */6 * * *' }]
   workflow_dispatch:
   push: { branches: [main], paths: ['.github/workflows/downloads.yml'] }
-permissions: { contents: write }
+permissions: {}
+concurrency: { group: downloads, cancel-in-progress: false }
 jobs:
   count: # adds up setup and APK downloads of all releases for the README badge; signatures and update checks are not counted
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
     steps:
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |

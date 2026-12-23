@@ -1,5 +1,18 @@
 version: 2
+# One pull request a month per kind, and only for versions that are at least a week old. Security fixes come at once.
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ['*'] } }
+  - package-ecosystem: npm
+    directory: /tests/deps
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { test-tools: { patterns: ['*'] } }
+  - package-ecosystem: pip
+    directory: /tests/deps
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { test-tools: { patterns: ['*'] } }

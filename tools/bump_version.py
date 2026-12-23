@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-3-Clause OR MPL-2.0 OR GPL-3.0-or-later OR LGPL-3.0-or-later OR AGPL-3.0-or-later OR Unlicense OR 0BSD OR CC0-1.0
+# SPDX-FileCopyrightText: 2026 Manoj Bhat
+"""One version number everywhere. bump_version.py --check: every file agrees with engine/brand.h. bump_version.py 2.1.4: write the new number into all of them."""
+import os, re, sys
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+V = r"(\d+\.\d+\.\d+)"
+def code(v): return "".join(v.split("."))
+def peer(v): return "%s%s%s0" % tuple(v.split("."))
+# file, pattern with one group, what the group must be, how many hits at least
+RULES = [
+    ("engine/brand.h", r'APP_VERSION_A\s+"' + V, str, 1), ("engine/brand.h", r'APP_VERSION_W\s+L"' + V, str, 1), ("engine/brand.h", r'APP_PEERID\s+"-BZ(\d{4})-"', peer, 1),
+    ("windows/app.rc", r'VALUE "(?:File|Product)Version",\s+"' + V, str, 2), ("windows/app.rc", r"(?:FILE|PRODUCT)VERSION\s+(\d+,\d+,\d+)", lambda v: v.replace(".", ","), 2),
+    ("android/app/AndroidManifest.xml", r'versionName="' + V, str, 1), ("android/app/AndroidManifest.xml", r'versionCode="(\d+)"', code, 1),
+    ("android/app/build.sh", r"--version-name " + V, str, 1), ("android/app/build.sh", r"--version-code (\d+)", code, 1),
+    ("PRIVACY.md", r"in version " + V, str, 1), ("README.md", r'BITTI\.exe" ' + V, str, 1), ("docs/SIGNING.md", r"VERSION=" + V, str, 1), ("docs/index.html", r"Version " + V, str, 1),
+] + [(f, r"BITTI-(?:Setup-)?" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] \
+  + [(f, r"releases/download/v" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md")]
+def main():
+    if len(sys.argv) != 2 or not (sys.argv[1] == "--check" or re.fullmatch(V, sys.argv[1])): sys.exit(__doc__)
+    check = sys.argv[1] == "--check"; want = re.search(RULES[0][1], open(RULES[0][0], encoding="utf-8").read()).group(1) if check else sys.argv[1]
+    if any(int(x) > 9 for x in want.split(".")[1:]): sys.exit("minor and patch must stay below 10: the Android version code and the peer id have one digit for each")
+    bad = []
+    for path, pat, to, least in RULES:
+        s = open(path, encoding="utf-8", newline="").read(); hits = list(re.finditer(pat, s))
+        if len(hits) < least: bad.append("%s: found %d of %d places for %s" % (path, len(hits), least, pat))
+        if check: bad += ["%s: %s, expected %s" % (path, h.group(0), to(want)) for h in hits if h.group(1) != to(want)]
+        else:
+            for h in reversed(hits): s = s[:h.start(1)] + to(want) + s[h.end(1):]
+            open(path, "w", encoding="utf-8", newline="").write(s)
+    if not re.search(r"^## " + re.escape(want) + r"\b", open("CHANGELOG.md", encoding="utf-8").read(), re.M): bad.append("CHANGELOG.md: no section for " + want)
+    print("\n".join(bad) if bad else "version %s everywhere" % want); sys.exit(1 if bad else 0)
+main()
