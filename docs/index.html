@@ -54,8 +54,8 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 <div class="hero"><canvas id="field" aria-hidden="true"></canvas><div class="wrap">
 <h1>99% is the loneliest number.</h1>
 <p class="lead">Somebody out there has your last piece. BITTI tells you if they are online, why it is slow, and how to finish anyway.</p>
-<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-2.0.0.apk">Get it for Android</a></div>
-<p class="small"><span id="ver">Version 2.0.0</span>. About 2 MB each. Open source. No ads, no account, no crypto miner in the basement.</p>
+<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-Setup-2.1.0.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-2.1.0.apk">Get it for Android</a></div>
+<p class="small"><span id="ver">Version 2.1.0</span>. About 3 MB each. Open source. No ads, no account, no crypto miner in the basement.</p>
 </div></div>
 
 <section class="band" id="downloads"><div class="wrap wall"><div>
@@ -98,7 +98,15 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 <div class="pt" id="pt"></div><div class="info" aria-live="polite"><h3 id="en"></h3><p class="lead" id="ed"></p></div>
 </div></section>
 
-<section class="band" id="compare"><div class="wrap">
+<section class="band" id="browser"><div class="wrap"><h2>Your browser friends can join now.</h2>
+<p class="lead" style="margin-top:20px">Some people download inside a web page. Most desktop clients walk straight past them. BITTI stops, says hello, and interprets.</p>
+<div class="demo"><svg viewBox="0 0 1000 250" role="img" aria-label="Old-school peers on the left, BITTI in the middle, a browser tab on the right; pieces travel both ways through BITTI" style="width:100%;height:auto;display:block"><g fill="none" stroke="#39425a" stroke-width="3"><path id="wa" d="M170 125H430"/><path id="wb" d="M570 125H800"/></g>
+<g fill="#7aa2ff"><circle r="9"><animateMotion dur="1.9s" repeatCount="indefinite"><mpath href="#wa"/></animateMotion></circle><circle r="9"><animateMotion dur="1.9s" begin=".95s" repeatCount="indefinite"><mpath href="#wa"/></animateMotion></circle></g><g fill="#4ade80"><circle r="9"><animateMotion dur="1.7s" repeatCount="indefinite"><mpath href="#wb"/></animateMotion></circle><circle r="9"><animateMotion dur="1.7s" begin=".85s" repeatCount="indefinite"><mpath href="#wb"/></animateMotion></circle></g>
+<g fill="#232938"><rect x="20" y="75" width="150" height="100" rx="20"/><rect x="800" y="60" width="180" height="130" rx="18"/></g><rect x="430" y="55" width="140" height="140" rx="34" fill="#5b7cfa"/><path d="M800 92h180" stroke="#39425a" stroke-width="3"/><g fill="#78829a"><circle cx="820" cy="76" r="5"/><circle cx="837" cy="76" r="5"/><circle cx="854" cy="76" r="5"/></g>
+<g font-family="Schibsted,sans-serif" font-weight="650" fill="#f2f4f8" text-anchor="middle"><text x="95" y="132" font-size="22">Any client</text><text x="500" y="134" font-size="27">BITTI</text><text x="890" y="150" font-size="22">Browser tab</text></g><g font-family="Schibsted,sans-serif" font-size="19" fill="#a6aec0" text-anchor="middle"><text x="300" y="100">TCP, uTP</text><text x="685" y="100">WebRTC</text></g></svg></div>
+<p class="lead" style="margin-top:28px">Checked with the real WebTorrent client in a real Chromium, in both directions, on Linux, Windows and the exact engine from the Android app.</p></div></section>
+
+<section id="compare"><div class="wrap">
 <h2>Six things we went looking for and couldn&rsquo;t find.</h2>
 <p class="lead" style="margin-top:20px">On 23 December 2026 we dug through the source of qBittorrent, Transmission, Deluge, BiglyBT and LibreTorrent, and the public pages of Tixati, Flud and uTorrent. We could have missed something. Prove us wrong in an issue and we will fix this table with a red face.</p>
 <div class="rows">
@@ -110,34 +118,34 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 <div class="row"><h3>Fake file stop</h3><p>Reads the first bytes while they arrive. Song, film or book turns out to be a program? Paused, with the reason.</p><p>qBittorrent and BiglyBT can skip files by name.</p></div>
 </div></div></section>
 
-<section><div class="wrap">
+<section class="band"><div class="wrap">
 <h2>The whole engine fits in your pocket.</h2><p class="lead" style="margin-top:20px">Android gets the same C++ engine as the PC, and the same blunt answers. Pull the SD card mid-download and it waits politely for you to put it back.</p>
 <div class="phones"><figure><img class="shot" src="img/phone-list.webp" width="720" height="1559" loading="lazy" alt="Android list of torrents with piece maps"></figure><figure><img class="shot" src="img/phone-blocked.webp" width="720" height="1559" loading="lazy" alt="Android details screen explaining that 20 pieces are with nobody"></figure><figure><img class="shot" src="img/phone-ok.webp" width="720" height="1559" loading="lazy" alt="Android details screen saying the download can finish"></figure><figure><img class="shot" src="img/phone-light.webp" width="720" height="1559" loading="lazy" alt="The light theme"></figure></div>
 </div></section>
 
-<section class="band"><div class="wrap">
+<section><div class="wrap">
 <h2>Numbers we can look in the eye.</h2>
-<div class="facts"><div><b>111 MiB/s</b><span>one seed to one downloader, checked and written to disk, with one two-core machine playing both roles</span></div><div><b>2 MB</b><span>the whole Windows setup. Your last selfie was bigger</span></div><div><b>3,100+</b><span>trackers on board. The unproven ones sit at the back and may not shout</span></div><div><b>32 / 32</b><span>checks passed with real engines trading real files with each other</span></div></div>
+<div class="facts"><div><b>111 MiB/s</b><span>one seed to one downloader, checked and written to disk, with one two-core machine playing both roles</span></div><div><b>234</b><span>trackers answered last night&rsquo;s knock on 3,639 doors. BITTI starts with those</span></div><div><b>1 real PC</b><span>installs, runs and removes every new build, before you ever see it</span></div><div><b>32 / 32</b><span>checks passed with real engines trading real files with each other</span></div></div>
 <p class="lead" style="margin-top:44px">World&rsquo;s fastest? We will not say that, because nobody can. Your speed belongs to your line and your swarm. We promise you will never again wonder why.</p>
 </div></section>
 
-<section id="get"><div class="wrap">
+<section class="band" id="get"><div class="wrap">
 <div class="pair"><div><h2>Even the installer shows off.</h2><p class="lead">81 pieces fly in and lock together while your files are copied. It asks Windows for the firewall once, then never bothers you again.</p></div><img class="shot" src="img/installer.png" width="1400" height="879" loading="lazy" alt="The BITTI setup at 28 percent, with pieces flying into place"></div><h2 style="margin-top:clamp(72px,9vw,120px)">Your turn.</h2>
-<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe">Download the setup</a>
-<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe -OutFile $env:TEMP\bitti.exe
+<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-Setup-2.1.0.exe">Download the setup</a>
+<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-Setup-2.1.0.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe
 &amp; $env:TEMP\bitti.exe /S /firewall /launch</pre></div>
-<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-2.0.0.apk">Download the APK</a>
-<pre>adb install BITTI-2.0.0.apk
-apksigner verify --print-certs BITTI-2.0.0.apk</pre></div></div>
+<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-2.1.0.apk">Download the APK</a>
+<pre>adb install BITTI-2.1.0.apk
+apksigner verify --print-certs BITTI-2.1.0.apk</pre></div></div>
 <p class="lead" style="margin-top:32px">Trust nobody, us included. Every file is signed. <a href="https://github.com/nanumanojbhat/BITTI/blob/main/docs/SIGNING.md">Check it yourself</a>.</p>
 </div></section>
 
-<section class="band"><div class="wrap"><h2>The bad news, before you find it yourself.</h2><div class="not">
+<section><div class="wrap"><h2>The bad news, before you find it yourself.</h2><div class="not">
 <p><b>No iPhone app.</b> If someone offers you one, run.</p>
-<p><b>Windows will grumble about the publisher.</b> Free trusted certificates go to projects with a track record. Day one has no track record.</p>
+<p><b>Windows will grumble about the publisher.</b> Free trusted certificates go to projects with a track record. Day one has no track record. A Microsoft Store package is prepared; Microsoft signs those itself.</p>
 <p><b>Hybrid torrents join the v1 swarm only.</b> Pure v2 torrents work.</p>
-<p><b>Browser (WebTorrent) peers can&rsquo;t join.</b> Not yet.</p>
+<p><b>Browser peers rest while you use a proxy.</b> WebRTC would talk around it, so BITTI switches it off.</p>
 <p><b>The Android VPN hold pauses transfers.</b> It is a brake, not a firewall.</p>
 <p><b>BITTI does make a few calls home, and none of them are about you.</b> It asks GitHub for new versions once a day (you can switch that off), refreshes tracker lists from GitHub and mirrors, and on Android may use public DNS when the phone&rsquo;s own fails. No telemetry. This page asks GitHub for the download count.</p></div></div></section>
 </main>
@@ -194,6 +202,7 @@ f|Pm|Peer memory|Remembers who was good to you last time and calls them first af
 f|Rs|RSS rules|New episode of your favourite podcast? Already downloading.
 f|Ir|IRC announces|1988 technology that still beats your notifications. Watches a channel and grabs what matches.
 m|Ut|uTP|Backs off when your line gets busy, so the video call survives the download.
+m|Wt|WebTorrent|People downloading inside a web browser are peers too. BITTI speaks their language and interprets for everyone else.
 m|Tc|TCP|The old warhorse. BITTI remembers which peer prefers which.
 m|Hp|Hole punching|Two people behind two routers, introduced by a third. Romantic, really.
 m|Up|UPnP|Politely asks the router to open a door.
@@ -210,7 +219,7 @@ p|En|Encryption|Handshake and traffic scrambled against nosy networks. It hides 
 p|So|Proxy|SOCKS5 and HTTP, for peers and trackers.
 p|Ks|Kill switch|VPN adapter gone? On Windows, so is the traffic.
 p|If|IP filter|Bring your own list of people you would rather not meet.
-p|Sg|Signatures|Authenticode, APK v2 and v3, OpenSSH, GPG. Four ways to catch a forged copy.
+p|Sg|Signatures|Authenticode, APK v2 and v3, OpenSSH, GPG. Sigstore, GitHub attestation. Six ways to catch a forged copy.
 x|Fi|Finish line|Which pieces are here, which are gone, how far you can get.
 x|Dr|Speed doctor|A sample every second, a verdict in one sentence.
 x|Di|Swarm diary|Knows when the full copy usually comes online.
@@ -223,7 +232,6 @@ c|Wf|Workflows|Check, unpack, rename, tidy away. You come back to a finished fol
 c|Cr|Creator|Make your own torrents: v1, v2 or both.
 c|Im|Moving in|Brings your torrents over from other clients.
 c|Xs|Cross-seed|One file, two torrents, one copy on disk.
-c|Js|JSON-RPC|Run BITTI from a script, a dashboard or a doorbell.
 c|Ud|Updates|Looks once a day. Checks the fingerprint before it installs anything.`.split('\n').map(l=>l.split('|'));
 const pick=b=>{[...$('pt').children].forEach((e,i)=>{const on=e===b;e.setAttribute('aria-pressed',on);if(on){$('en').textContent=E[i][2];$('en').style.color=G[E[i][0]];$('ed').textContent=E[i][3]}})};
 for(const[g,y,n]of E){const b=mk('button','el');b.type='button';b.textContent=y;b.setAttribute('aria-label',n);b.style.setProperty('--g',G[g]);b.onclick=()=>pick(b);b.onmouseenter=()=>matchMedia('(hover:hover)').matches&&pick(b);$('pt').append(b)}pick($('pt').children[0]);

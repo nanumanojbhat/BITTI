@@ -36,17 +36,20 @@ Same C++ engine on the phone and the PC, same blunt answers. Pull the SD card mi
 
 | Finds people | Moves data | Keeps it honest | Makes life easy |
 |---|---|---|---|
-| DHT over IPv4 and IPv6 | uTP that backs off for your video call | v1 and v2 hashing | Play before it is done |
-| [About 3,100 trackers](docs/TRACKERS.md) | TCP, encryption, hole punching | Blames the peer who sent the broken block | Waits for unplugged drives |
+| DHT over IPv4 and IPv6 | **Browser peers over WebRTC (WebTorrent)** | v1 and v2 hashing | Play before it is done |
+| [About 3,100 trackers](docs/TRACKERS.md) | uTP that backs off for your video call, TCP, hole punching | Blames the peer who sent the broken block | Waits for unplugged drives |
 | Peer exchange, local discovery | UPnP and NAT-PMP | SOCKS5 and HTTP proxy, IP filter | Stops before the disk is full |
 | RSS rules, IRC announces | Web seeds, rarest first, endgame | VPN kill switch on Windows | Unpacks, renames, tidies up |
-| Remembers good peers | Cross-seed without a second copy | Four kinds of signature | [JSON-RPC](docs/RPC_API.md) for your doorbell |
+| Remembers good peers | Cross-seed without a second copy | Six kinds of signature | [JSON-RPC](docs/RPC_API.md) for your doorbell |
+
+## Your browser friends can join now
+Some people download inside a web page (WebTorrent). Most desktop clients cannot see them. BITTI can: it takes pieces from browsers, gives pieces to browsers, and stands in the middle as an interpreter, so a browser can finish a file that only old-school peers have.
 
 ## Install
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.0/BITTI-Setup-2.1.0.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
@@ -58,24 +61,27 @@ Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.m
 
 ## Numbers we can look in the eye
 - **111 MiB/s**, one seed to one downloader, hashed and written, with one two-core machine playing both roles. Your speed belongs to your line and your swarm.
-- **32 of 32** checks with real engines trading real files, 26 of 26 unit checks, 19 of 19 on the exact Android engine under emulation, 10 of 10 Android screens.
+- **32 of 32** checks with real engines trading real files, 7 of 7 against the real WebTorrent client in a real Chromium, 26 of 26 unit checks, 19 of 19 on the exact Android engine under emulation, 10 of 10 Android screens.
+- Every change is installed, run and uninstalled on a **real Windows machine**, firewall rule included.
+- **3,639** trackers get a knock on the door every night. 234 answered the first time.
 - **0** ads, accounts and telemetry.
 
 World's fastest? We will not say that, because nobody can.
 
 ## The bad news, before you find it yourself
 - No iPhone app. If someone offers you one, run.
-- Browser (WebTorrent) peers can't join yet. Hybrid torrents join the v1 swarm only.
-- This release was tested under Wine and emulation. IPv6 on a real network and router port changes were not tested.
+- Hybrid torrents join the v1 swarm only.
+- Not tested yet: a real phone with this version, IPv6 on a real network, routers that change the port.
+- Browser peers need WebRTC, and WebRTC would talk around a proxy, so it is off while you use one.
 - The Android VPN hold pauses transfers. It is a brake, not a firewall.
 - BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you.
 
 ## Build it yourself
 ```bash
-sh windows/build.sh                                                        # mingw-w64
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.0.0
-MBED_DIR=... sh android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
-MBED_DIR=... bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
+bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.0
+bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
+bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```
 `engine/` the brain · `windows/` Direct2D face · `android/` Java, no Gradle · `packaging/` the show-off installer · `tests/` the bullies · `docs/` the page
 
