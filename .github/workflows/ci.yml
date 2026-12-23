@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build g++-aarch64-linux-gnu qemu-user-static
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build g++-aarch64-linux-gnu qemu-user
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: /tmp/rtc-android, key: "rtc-android-${{ hashFiles('tools/build_rtc.sh') }}" }
       - run: test -f /tmp/rtc-android/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh android /tmp/rtc-android && rm -rf /tmp/rtc-android/b-* /tmp/rtc-android/mbed-src)
@@ -84,7 +84,7 @@ jobs:
         run: |
           J=$(find "$ANDROID_HOME/platforms" -path '*/android-36*/android.jar' | sort -V | tail -1); T=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -name '3[5-9].*' | sort -V | tail -1); echo "$J $T"
           export ANDROID_JAR=$J BUILD_TOOLS=$T; echo "ANDROID_JAR=$J" >> "$GITHUB_ENV"; bash android/app/build.sh
-          printf '#!/bin/sh\nexec qemu-aarch64-static %s/build/android/libbitti.so "$@"\n' "$PWD" > /tmp/phone && chmod +x /tmp/phone
+          printf '#!/bin/sh\nexec qemu-aarch64 %s/build/android/libbitti.so "$@"\n' "$PWD" > /tmp/phone && chmod +x /tmp/phone
       - run: python3 tests/engine/test_daemon.py /tmp/phone
       - name: Screens
         run: |
