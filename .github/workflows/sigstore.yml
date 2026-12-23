@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env: { TAG: '${{ github.event.release.tag_name || inputs.tag }}', GH_TOKEN: '${{ github.token }}' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download and check against the key in the repository
         run: |
           mkdir d && gh release download "$TAG" -D d -R "$GITHUB_REPOSITORY" && cd d

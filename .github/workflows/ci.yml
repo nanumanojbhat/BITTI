@@ -4,7 +4,7 @@ jobs:
   engine-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }   # libtorrent has no package for newer ones yet
       - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
@@ -28,7 +28,7 @@ jobs:
   windows-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64 ninja-build
       - uses: actions/cache@v4
         with: { path: /tmp/rtc-windows, key: "rtc-windows-${{ hashFiles('tools/build_rtc.sh') }}" }
@@ -43,7 +43,7 @@ jobs:
     runs-on: windows-latest
     defaults: { run: { shell: pwsh } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with: { name: windows, path: w }
       - name: Install, look, check

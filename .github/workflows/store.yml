@@ -15,7 +15,7 @@ jobs:
     defaults: { run: { shell: powershell } }
     env: { GH_TOKEN: '${{ github.token }}', N: "${{ inputs.name || 'ManojBhat.BITTI' }}", P: "${{ inputs.publisher || 'CN=BITTI Test' }}", D: "${{ inputs.display || 'Manoj Bhat' }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Take BITTI.exe from the last tested build
         run: |
           $id = gh run list -R $env:GITHUB_REPOSITORY -w ci -b main -s success -L 1 --json databaseId -q '.[0].databaseId'; gh run download $id -R $env:GITHUB_REPOSITORY -n windows -D w
