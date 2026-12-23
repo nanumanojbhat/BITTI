@@ -131,7 +131,7 @@ static void LoadSettings() {
     if (s.port <= 0 || s.port > 65535) s.port = 40000 + (Rand32() % 20000);
     if (s.maxPeersPerTorrent < 5) s.maxPeersPerTorrent = 5;
     if (s.uploadSlots < 1) s.uploadSlots = 1;
-    if (s.maxPeersGlobal > 900) s.maxPeersGlobal = 900; if (s.maxPeersGlobal < 20) s.maxPeersGlobal = 20;
+    if (s.maxPeersGlobal > 2000) s.maxPeersGlobal = 2000; if (s.maxPeersGlobal < 20) s.maxPeersGlobal = 20;
 }
 
 static bool AltActive();
@@ -326,7 +326,7 @@ static void SaveResume(Torrent* t) {
     d["ih"] = BVal::Str(t->ih); if (!t->ih2.empty()) d["ih2"] = BVal::Str(t->ih2); if (!t->hyb.empty()) d["hy2"] = BVal::Str(t->hyb); d["save"] = BVal::Str(ToUtf8(t->saveDir)); d["name"] = BVal::Str(ToUtf8(t->name));
     d["paused"] = BVal::Int(t->userPaused); d["dl"] = BVal::Int(t->downloaded); d["ul"] = BVal::Int(t->uploaded);
     d["added"] = BVal::Int(t->addedTime); d["completed"] = BVal::Int(t->completedTime); d["active"] = BVal::Int(t->activeSecs);
-    d["seq"] = BVal::Int(t->sequential); d["force"] = BVal::Int(t->forceStart); d["cat"] = BVal::Str(ToUtf8(t->category));
+    d["seq"] = BVal::Int(t->sequential); d["ss"] = BVal::Int(t->superSeed); d["force"] = BVal::Int(t->forceStart); d["cat"] = BVal::Str(ToUtf8(t->category));
     d["dll"] = BVal::Int(t->dlLimit); d["ull"] = BVal::Int(t->ulLimit); d["q"] = BVal::Int(t->queuePos); d["fin"] = BVal::Int(t->finishedStop);
     d["src"] = BVal::Str(ToUtf8(t->source)); d["after"] = BVal::Int(t->startAfter); d["dn"] = BVal::Str(t->magnetDn); d["comment"] = BVal::Str(ToUtf8(t->comment)); d["by"] = BVal::Str(ToUtf8(t->createdBy));
     BVal tl = BVal::List(); for (auto& tr : t->trackers) if (!tr.isDefault) tl.l.push_back(BVal::Str(tr.url)); d["trackers"] = tl;
@@ -466,8 +466,47 @@ static void SendExtHandshake(Peer* p) {
     if (p->t->hasMeta) d["metadata_size"] = BVal::Int((int64_t)p->t->infoRaw.size());
     SendExt(p, 0, BEncode(d));
 }
+// ---- super seeding (BEP 16). We hold the only full copy: every peer is told that we have nothing, then offered different pieces, and gets the next one
+// once its piece shows up at somebody else. One upload of each piece is close to enough to put a full copy into the swarm.
+static bool SuperOn(Torrent* t) { // another full copy was seen in the last ten minutes: no need any more
+    return t->superSeed && t->hasMeta && t->numPieces > 1 && t->haveCnt == t->numPieces && t->state == TS_SEEDING && !(t->fullSeenAt && NowMs() - t->fullSeenAt < 600000);
+}
+static void SuperOffer(Peer* p, int slot) { // the piece the swarm needs most and this peer has not got
+    Torrent* t = p->t; int best = -1; int64_t bs = 0; int n = t->numPieces, off = rand() % n;
+    if ((int)t->ssGiven.size() != n) t->ssGiven.assign(n, 0);
+    if ((int)p->ssShown.size() != n) p->ssShown.assign(n, false);
+    for (int k = 0; k < n; k++) { int i = (off + k) % n; if (p->ssShown[i] || ((int)p->bits.size() == n && p->bits[i])) continue; int64_t s = (int64_t)t->avail[i] * 4 + t->ssGiven[i]; if (best < 0 || s < bs) { best = i; bs = s; if (!s) break; } }
+    p->ssPiece[slot] = best; p->ssOwn[slot] = 0; if (best < 0) return;
+    p->ssShown[best] = true; if (t->ssGiven[best] < 65535) t->ssGiven[best]++;
+    bytes b; PutU32(b, best); SendMsg(p, 4, b);
+}
+static void SuperCheck(Peer* p) {
+    Torrent* t = p->t; u64 now = NowMs();
+    for (int k = 0; k < 2 && !p->dead; k++) {
+        int i = p->ssPiece[k]; if (i < 0) { SuperOffer(p, k); continue; }
+        bool own = (int)p->bits.size() == t->numPieces && p->bits[i];
+        if (t->avail[i] - (own ? 1 : 0) > 0) { SuperOffer(p, k); continue; } // somebody else has it now
+        if (!own) continue;
+        if (!p->ssOwn[k]) p->ssOwn[k] = now;
+        bool taker = false; for (auto q : t->peers) if (q != p && q->handshook && !q->dead && !((int)q->bits.size() == t->numPieces && q->bits[i])) { taker = true; break; }
+        if (!taker || now - p->ssOwn[k] > 20000) SuperOffer(p, k); // nobody to pass it on to, or it does not: do not make it wait for ever
+    }
+}
+static void SuperTick(Torrent* t) {
+    bool on = SuperOn(t);
+    for (auto p : t->peers) {
+        if (!p->ss || !p->handshook || p->dead) continue;
+        if (on) { SuperCheck(p); continue; }
+        if (!t->hasMeta) continue;
+        bytes b; for (int i = 0; i < t->numPieces; i++) if (t->have[i] && !((int)p->ssShown.size() == t->numPieces && p->ssShown[i]) && !((int)p->bits.size() == t->numPieces && p->bits[i])) { b.clear(); PutU32(b, i); SendMsg(p, 4, b); } // back to normal: say what we really have
+        p->ss = false;
+    }
+}
+static void SuperOnHave(Torrent* t, int idx) { for (auto p : t->peers) if (p->ss && !p->dead && (p->ssPiece[0] == idx || p->ssPiece[1] == idx) && SuperOn(t)) SuperCheck(p); }
+
 static void SendBitfield(Peer* p) {
     Torrent* t = p->t;
+    if (SuperOn(t)) { p->ss = true; p->ssShown.assign(t->numPieces, false); p->ssPiece[0] = p->ssPiece[1] = -1; if (p->fastExt) SendMsg(p, 15); return; }
     if (p->fastExt) { // BEP 6: have_all / have_none replace the bitfield
         if (!t->hasMeta || t->haveCnt == 0) { SendMsg(p, 15); return; }
         if (t->haveCnt == t->numPieces) { SendMsg(p, 14); return; }
@@ -1011,6 +1050,7 @@ static void ApplyBitfield(Peer* p, const bytes& bf) {
     for (int i = 0; i < t->numPieces; i++) if ((uint8_t)bf[i / 8] & (0x80 >> (i % 8))) { if (!p->bits[i]) { p->bits[i] = true; p->haveCnt++; t->avail[i]++; } }
     p->seed = p->haveCnt == t->numPieces; if (p->seed) t->fullSeenAt = NowMs(); RecountInteresting(t, p);
     if (PeerHasWanted(t, p)) SetInterested(p, true);
+    if (p->ss && SuperOn(t)) SuperCheck(p);
 }
 
 static void AfterHandshake(Peer* p) {
@@ -1050,7 +1090,7 @@ static bool HandleMessage(Peer* p, const char* d, uint32_t len) {
                 if (un < g_set.uploadSlots) { p->amChoking = false; SendMsg(p, 1); p->lastUnchoke = NowMs(); }
             } break;
     case 3: p->peerInterested = false; RejectQueued(p, false); break;
-    case 4: if (n >= 4 && t->hasMeta) { uint32_t i = RdU32(pl); if (i < (uint32_t)t->numPieces && (int)p->bits.size() == t->numPieces && !p->bits[i]) { p->bits[i] = true; p->haveCnt++; t->avail[i]++; t->pickDirty = true; if (t->pprio[i] && !t->have[i]) { p->interesting++; SetInterested(p, true); } p->seed = p->haveCnt == t->numPieces; if (p->amInterested) RequestMore(p); } } break;
+    case 4: if (n >= 4 && t->hasMeta) { uint32_t i = RdU32(pl); if (i < (uint32_t)t->numPieces && (int)p->bits.size() == t->numPieces && !p->bits[i]) { p->bits[i] = true; p->haveCnt++; t->avail[i]++; t->pickDirty = true; if (t->pprio[i] && !t->have[i]) { p->interesting++; SetInterested(p, true); } p->seed = p->haveCnt == t->numPieces; if (p->seed && t->superSeed) t->fullSeenAt = NowMs(); if (p->amInterested) RequestMore(p); if (t->superSeed) SuperOnHave(t, (int)i); } } break;
     case 5: ApplyBitfield(p, bytes(pl, n)); break;
     case 6: if (n >= 12) {
                 Req r{(int)RdU32(pl), (int)RdU32(pl + 4), (int)RdU32(pl + 8), NowMs()};
@@ -1064,7 +1104,7 @@ static bool HandleMessage(Peer* p, const char* d, uint32_t len) {
     case 9: if (n >= 2 && g_set.dht) { Addr a = p->addr; a.port = RdU16(pl); DhtAddNode(a); } break;
     case 13: if (n >= 4 && t->hasMeta) { uint32_t i = RdU32(pl); if (i < (uint32_t)t->numPieces && p->suggested.size() < 16 && std::find(p->suggested.begin(), p->suggested.end(), (int)i) == p->suggested.end()) p->suggested.push_back((int)i); } break; // BEP 6 suggest_piece: preferred when we start a new piece from this peer
     case 14: p->haveAll = true; if (t->hasMeta) { bytes bf((t->numPieces + 7) / 8, (char)0xFF); ApplyBitfield(p, bf); } break; // have_all (accepted leniently)
-    case 15: break; // have_none: bits already empty
+    case 15: if (p->ss && SuperOn(t)) SuperCheck(p); break; // have_none: bits already empty
     case 16: if (n >= 12) { // reject_request
                 g_diag.rejects++;
                 int a = (int)RdU32(pl), b = (int)RdU32(pl + 4);
@@ -1185,9 +1225,6 @@ static void ConnectPeer(Torrent* t, const Addr& a, bool encrypt, bool viaUtp) {
     if (viaProxy && !NetProxyEndpoint(pxa, pxl, px6)) return;
     bool fam6 = viaProxy ? px6 : a.is6;
     SOCKET s = socket(fam6 ? AF_INET6 : AF_INET, SOCK_STREAM, IPPROTO_TCP); if (s == INVALID_SOCKET) return;
-#ifndef _WIN32
-    if (s >= FD_SETSIZE - 8) { closesocket(s); return; } // select() cannot watch descriptors >= FD_SETSIZE
-#endif
     TuneSocket(s);
     if (!NetBindLocal(s, fam6)) { closesocket(s); return; }
     int r;
@@ -2021,10 +2058,16 @@ static void TuneUdpSocket(SOCKET u) {
 }
 static DWORD WINAPI EngineThread(LPVOID) {
     u64 lastTick = NowMs(), lastLoop = NowMs(), lastWatch = 0, lastConnect = 0;
-    fd_set* rs = new fd_set; fd_set* ws = new fd_set; fd_set* es = new fd_set;
-    std::vector<Peer*> polled;
+    std::vector<PollFd> fds; std::vector<std::pair<Peer*, size_t>> polled; // peer, its place in fds
+    auto watch = [&](SOCKET s, short ev) { PollFd p = {}; p.fd = s; p.events = ev; fds.push_back(p); return fds.size() - 1; };
+#ifdef _WIN32
+    fd_set* es = new fd_set; // refused connections: WSAPoll keeps quiet about them before Windows 10 2004
+#endif
     while (g_running) {
-        polled.clear(); FD_ZERO(rs); FD_ZERO(ws); FD_ZERO(es);
+        polled.clear(); fds.clear(); const size_t NONE = (size_t)-1; size_t iL[2] = { NONE, NONE }, iU[2] = { NONE, NONE }, iLsd = NONE;
+#ifdef _WIN32
+        FD_ZERO(es);
+#endif
         {
             Lock l;
             u64 now = NowMs(); double dt = (now - lastLoop) / 1000.0; lastLoop = now;
@@ -2035,43 +2078,45 @@ static DWORD WINAPI EngineThread(LPVOID) {
                 if (t->dlLimit > 0) t->dlTokens = std::min(t->dlTokens + t->dlLimit * 1024.0 * dt, t->dlLimit * 1024.0);
                 if (t->ulLimit > 0) t->ulTokens = std::min(t->ulTokens + t->ulLimit * 1024.0 * dt, std::max(t->ulLimit * 1024.0, 163840.0));
             }
-            if (g_listen != INVALID_SOCKET) FD_SET(g_listen, rs);
-            if (g_listen6 != INVALID_SOCKET) FD_SET(g_listen6, rs);
-            if (g_udp != INVALID_SOCKET) FD_SET(g_udp, rs);
-            if (g_udp6 != INVALID_SOCKET) FD_SET(g_udp6, rs);
-            if (LsdSocket() != INVALID_SOCKET) FD_SET(LsdSocket(), rs);
+            if (g_listen != INVALID_SOCKET) iL[0] = watch(g_listen, POLLIN);
+            if (g_listen6 != INVALID_SOCKET) iL[1] = watch(g_listen6, POLLIN);
+            if (g_udp != INVALID_SOCKET) iU[0] = watch(g_udp, POLLIN);
+            if (g_udp6 != INVALID_SOCKET) iU[1] = watch(g_udp6, POLLIN);
+            if (LsdSocket() != INVALID_SOCKET) iLsd = watch(LsdSocket(), POLLIN);
             auto add = [&](Peer* p) {
-                if (p->dead || p->s == INVALID_SOCKET || polled.size() >= FD_SETSIZE - 4) return;
-#ifndef _WIN32
-                if (p->s >= FD_SETSIZE) { KillPeer(p, true); return; }
+                if (p->dead || p->s == INVALID_SOCKET) return;
+                if (p->connecting) {
+                    polled.push_back({ p, watch(p->s, POLLOUT) });
+#ifdef _WIN32
+                    FD_SET(p->s, es);
 #endif
-                if (p->connecting) { FD_SET(p->s, ws); FD_SET(p->s, es); polled.push_back(p); return; }
+                    return;
+                }
                 ServeUploads(p);
                 bool canRead = true;
                 if (dlL > 0 && g_dlTokens <= 0) canRead = false;
                 if (p->t && p->t->dlLimit > 0 && p->t->dlTokens <= 0) canRead = false;
-                if (canRead) FD_SET(p->s, rs);
-                if (!p->outbuf.empty()) FD_SET(p->s, ws);
-                polled.push_back(p);
+                short ev = (canRead ? POLLIN : 0) | (p->outbuf.empty() ? 0 : POLLOUT);
+                if (ev) polled.push_back({ p, watch(p->s, ev) }); // held back by a limit with nothing to send: not watched, or a closed connection would wake us all the time
             };
             for (auto t : g_torrents) for (auto p : t->peers) add(p);
             for (auto p : g_pending) add(p);
         }
-        timeval tv = {0, 30000};
-        int r = select(0, rs, ws, es, &tv);
-        if (r == SOCKET_ERROR) Sleep(30);
+        int r = fds.empty() ? (Sleep(30), 0) : PollSockets(fds.data(), fds.size(), 30);
+        if (r < 0) Sleep(30);
+#ifdef _WIN32
+        if (es->fd_count > 0) { timeval z = { 0, 0 }; if (select(0, nullptr, nullptr, es, &z) > 0) r = 1; else FD_ZERO(es); }
+#endif
+        auto readable = [&](size_t i) { return i != NONE && (fds[i].revents & (POLLIN | POLLHUP | POLLERR)) != 0; };
         {
             Lock l;
             if (r > 0) {
-                for (SOCKET ls : { g_listen, g_listen6 }) {
-                    if (ls == INVALID_SOCKET || !FD_ISSET(ls, rs)) continue;
+                for (int fam = 0; fam < 2; fam++) {
+                    SOCKET ls = fam ? g_listen6 : g_listen; if (ls == INVALID_SOCKET || !readable(iL[fam]) || (SOCKET)fds[iL[fam]].fd != ls) continue;
                     for (int k = 0; k < 16; k++) {
                         sockaddr_storage ss; socklen_t sl = sizeof ss; SOCKET s = accept(ls, (sockaddr*)&ss, &sl);
                         if (s == INVALID_SOCKET) break;
                         if (TotalPeers() >= g_set.maxPeersGlobal || !NetIncomingAllowed() || NetBlocked()) { closesocket(s); continue; }
-#ifndef _WIN32
-                        if (s >= FD_SETSIZE - 8) { closesocket(s); continue; }
-#endif
                         Addr from = ss.ss_family == AF_INET6 ? Addr::From6(*(sockaddr_in6*)&ss) : Addr::From(*(sockaddr_in*)&ss);
                         if (IpBlocked(from)) { closesocket(s); continue; }
                         TuneSocket(s);
@@ -2082,7 +2127,7 @@ static DWORD WINAPI EngineThread(LPVOID) {
                 bool gotUdp = false;
                 for (int fam = 0; fam < 2; fam++) {
                     SOCKET us = fam ? g_udp6 : g_udp;
-                    if (us == INVALID_SOCKET || !FD_ISSET(us, rs)) continue;
+                    if (us == INVALID_SOCKET || !readable(iU[fam])) continue;
                     char buf[4096];
                     for (int k = 0; k < 256; k++) {
                         Addr af; uint32_t ageUs = 0; int n = RecvDgram(us, buf, sizeof buf, af, ageUs); if (n <= 0) break;
@@ -2101,13 +2146,16 @@ static DWORD WINAPI EngineThread(LPVOID) {
                     }
                 }
                 if (gotUdp && g_set.utp) UtpFlushAcks(); // answer the whole datagram batch with ACKs at once instead of waiting for the end of the loop pass (T2)
-                if (LsdSocket() != INVALID_SOCKET && FD_ISSET(LsdSocket(), rs)) LsdOnReadable();
+                if (LsdSocket() != INVALID_SOCKET && readable(iLsd)) LsdOnReadable();
                 int dlL = CurDlLimit();
-                for (auto p : polled) {
-                    if (p->dead) continue;
+                for (auto& pw : polled) {
+                    Peer* p = pw.first; if (p->dead || (SOCKET)fds[pw.second].fd != p->s) continue;
+                    const short re = fds[pw.second].revents;
                     if (p->connecting) {
+#ifdef _WIN32
                         if (FD_ISSET(p->s, es)) { p->failReason = CF_REFUSED; KillPeer(p, true); continue; }
-                        if (FD_ISSET(p->s, ws)) {
+#endif
+                        if (re & (POLLOUT | POLLERR | POLLHUP)) {
                             int soerr = 0; socklen_t el = sizeof soerr; getsockopt(p->s, SOL_SOCKET, SO_ERROR, (char*)&soerr, &el);
                             if (soerr) {
 #ifdef _WIN32
@@ -2122,13 +2170,13 @@ static DWORD WINAPI EngineThread(LPVOID) {
                         }
                         continue;
                     }
-                    if (FD_ISSET(p->s, rs)) {
+                    if ((re & (POLLIN | POLLHUP | POLLERR)) && (fds[pw.second].events & POLLIN)) {
                         int allow = 65536;
                         if (dlL > 0) allow = std::min(allow, (int)std::max(g_dlTokens, 4096.0));
                         if (p->t && p->t->dlLimit > 0) allow = std::min(allow, (int)std::max(p->t->dlTokens, 4096.0));
                         DoRead(p, allow);
                     }
-                    if (!p->dead && FD_ISSET(p->s, ws)) DoWrite(p);
+                    if (!p->dead && (re & (POLLOUT | POLLERR)) && !p->outbuf.empty()) DoWrite(p);
                 }
             }
             if (g_set.utp && UtpCount() > 0) {
@@ -2157,20 +2205,22 @@ static DWORD WINAPI EngineThread(LPVOID) {
                 }
                 UtpTick();
             }
-            // flush any freshly queued output without waiting a full select cycle
+            // flush any freshly queued output without waiting a full cycle
             for (auto t : g_torrents) for (auto p : t->peers) if (!p->dead && !p->connecting && !p->outbuf.empty() && p->s != INVALID_SOCKET) DoWrite(p);
             ProcessAnnounceResults();
             { DiskResult dr; while (DiskPopResult(dr)) OnDiskResult(dr); }
             ProcessWebSeedResults();
             u64 now = NowMs();
             if (now - lastTick >= 1000) { double secs = (now - lastTick) / 1000.0; lastTick = now; Tick(secs); }
-            if (now - lastConnect >= 250) { lastConnect = now; ConnectRound(); }
+            if (now - lastConnect >= 250) { lastConnect = now; ConnectRound(); for (auto t : g_torrents) SuperTick(t); }
             { static u64 lastAuto = 0; if (now - lastAuto >= 1000) { lastAuto = now; AutoTick(now); RtcTick(now); } RtcPump(); }
             if (now - lastWatch >= 5000) { lastWatch = now; WatchFolder(); }
             Sweep();
         }
     }
-    delete rs; delete ws; delete es;
+#ifdef _WIN32
+    delete es;
+#endif
     return 0;
 }
 
@@ -2297,7 +2347,7 @@ static void LoadTorrents() {
         Torrent* t = new Torrent; t->id = g_nextId++; t->ih = ih; { bytes i2 = d.str("ih2"); if (i2.size() == 32) { t->ih2 = i2; t->v2 = true; } bytes hy = d.str("hy2"); if (hy.size() == 32) t->hyb = hy; }
         t->saveDir = FromUtf8(d.str("save")); t->name = FromUtf8(d.str("name")); t->userPaused = d.num("paused") != 0;
         t->downloaded = d.num("dl"); t->uploaded = d.num("ul"); t->seedSecs = d.num("ss"); t->addedTime = d.num("added"); t->completedTime = d.num("completed"); t->activeSecs = d.num("active");
-        t->sequential = d.num("seq") != 0; t->forceStart = d.num("force") != 0; t->category = FromUtf8(d.str("cat"));
+        t->sequential = d.num("seq") != 0; t->superSeed = d.num("ss") != 0; t->forceStart = d.num("force") != 0; t->category = FromUtf8(d.str("cat"));
         t->dlLimit = (int)d.num("dll"); t->ulLimit = (int)d.num("ull"); t->queuePos = (int)d.num("q"); t->finishedStop = d.num("fin") != 0;
         t->source = FromUtf8(d.str("src")); t->startAfter = (int)d.num("after"); t->magnetDn = d.str("dn"); t->comment = FromUtf8(d.str("comment")); t->createdBy = FromUtf8(d.str("by"));
         if (const BVal* tl = d.get("trackers")) for (auto& u : tl->l) if (u.t == BVal::STR) AddTrackerUrl(t, u.s);
@@ -2427,7 +2477,7 @@ void eng::SetSettings(const Settings& s) {
         std::wstring* path = new std::wstring(g_set.ipFilter ? g_set.ipFilterPath : L"");
         HANDLE h = CreateThread(nullptr, 0, IpFilterThread, path, 0, nullptr); if (h) CloseHandle(h); else delete path;
     }
-    if (g_set.maxPeersGlobal > 900) g_set.maxPeersGlobal = 900; if (g_set.maxPeersPerTorrent < 5) g_set.maxPeersPerTorrent = 5; if (g_set.uploadSlots < 1) g_set.uploadSlots = 1;
+    if (g_set.maxPeersGlobal > 2000) g_set.maxPeersGlobal = 2000; if (g_set.maxPeersPerTorrent < 5) g_set.maxPeersPerTorrent = 5; if (g_set.uploadSlots < 1) g_set.uploadSlots = 1;
     if (portChange && s.port > 0 && s.port < 65536) {
         if (g_listen != INVALID_SOCKET) closesocket(g_listen); if (g_udp != INVALID_SOCKET) closesocket(g_udp); if (g_listen6 != INVALID_SOCKET) closesocket(g_listen6); if (g_udp6 != INVALID_SOCKET) closesocket(g_udp6);
         g_listen = g_udp = g_listen6 = g_udp6 = INVALID_SOCKET; g_port = 0; OpenSockets(); g_set.port = g_port; g_incomingSeen = false;
@@ -2602,6 +2652,9 @@ static DWORD WINAPI MagnetSourceThread(LPVOID arg) {
 void eng::FindMorePeers(int id) { Lock l; if (Torrent* t = FindTorrent(id)) { FindMore(t, true); } }
 void eng::Reannounce(int id) { Lock l; if (Torrent* t = FindTorrent(id)) { for (auto& tr : t->trackers) if (!tr.busy) { tr.next = 0; tr.force = true; } t->lastDht = 0; } } // force: a manual reannounce ignores the tracker health table
 void eng::SetSequential(int id, bool on) { Lock l; if (Torrent* t = FindTorrent(id)) t->sequential = on; }
+void eng::SetSuperSeed(int id, bool on) { // people who are connected already know what we have: only new connections are treated this way
+    Lock l; if (Torrent* t = FindTorrent(id)) { t->superSeed = on; t->dirty = true; }
+}
 void eng::SetTorrentLimits(int id, int d, int u) { Lock l; if (Torrent* t = FindTorrent(id)) { t->dlLimit = std::max(0, d); t->ulLimit = std::max(0, u); } }
 void eng::SetCategory(int id, const std::wstring& c) { Lock l; if (Torrent* t = FindTorrent(id)) { t->category = c; SaveResume(t); } }
 void eng::AddTrackers(int id, const std::vector<std::string>& urls) { Lock l; if (Torrent* t = FindTorrent(id)) { for (auto& u : urls) AddTrackerUrl(t, u); SaveResume(t); } }
@@ -2684,7 +2737,7 @@ bool eng::ExportTorrent(int id, const std::wstring& path) {
 static void Snap(Torrent* t, TorrentSnap& s) {
     s.id = t->id; s.name = t->name; s.savePath = t->hasMeta ? RootPath(t) : t->saveDir; s.error = t->error; s.category = t->category; s.comment = t->comment; s.createdBy = t->createdBy;
     s.source = t->source; s.startAfter = t->startAfter; if (t->startAfter) { Torrent* dd = FindTorrent(t->startAfter); if (dd) { s.startAfterName = dd->name; s.waitingOnOther = !(dd->hasMeta && dd->wantedMissing == 0); } }
-    s.hashHex = FromUtf8(ToHex(t->ih)); s.vaulted = t->vaulted; s.wfStatus = t->wfStatus; s.mergedWith = t->mergedWith; s.state = t->state; s.hasMeta = t->hasMeta; s.isPrivate = t->isPrivate; s.sequential = t->sequential; s.forceStart = t->forceStart;
+    s.hashHex = FromUtf8(ToHex(t->ih)); s.vaulted = t->vaulted; s.wfStatus = t->wfStatus; s.mergedWith = t->mergedWith; s.state = t->state; s.hasMeta = t->hasMeta; s.isPrivate = t->isPrivate; s.sequential = t->sequential; s.superSeed = t->superSeed; s.superNow = SuperOn(t); s.forceStart = t->forceStart;
     s.totalSize = t->total; s.pieceLen = t->pieceLen; s.numPieces = t->numPieces; s.havePieces = t->haveCnt;
     s.downloaded = t->downloaded; s.uploaded = t->uploaded; s.dlRate = t->dl.rate; s.ulRate = t->ul.rate; s.queuePos = t->queuePos;
     s.addedTime = t->addedTime; s.completedTime = t->completedTime; s.activeSecs = t->activeSecs; s.dlLimit = t->dlLimit; s.ulLimit = t->ulLimit;

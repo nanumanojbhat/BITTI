@@ -51,7 +51,7 @@ static inline int WSAStartup(int, WSADATA*) { signal(SIGPIPE, SIG_IGN); return 0
 #define IOC_VENDOR 0
 #define _WSAIOW(a, b) 0
 static inline int WSAIoctl(SOCKET, int, void*, DWORD, void*, DWORD, DWORD*, void*, void*) { return 0; }
-#define select(n, r, w, e, t) select(FD_SETSIZE, r, w, e, t)
+#define select select_is_not_used_here__descriptors_may_be_above_1024
 #define send(s, b, l, f) send(s, b, l, (f) | MSG_NOSIGNAL)
 #include <signal.h>
 

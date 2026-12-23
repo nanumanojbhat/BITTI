@@ -54,8 +54,8 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 <div class="hero"><canvas id="field" aria-hidden="true"></canvas><div class="wrap">
 <h1>99% is the loneliest number.</h1>
 <p class="lead">Somebody out there has your last piece. BITTI tells you if they are online, why it is slow, and how to finish anyway.</p>
-<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-2.1.5.apk">Get it for Android</a></div>
-<p class="small"><span id="ver">Version 2.1.5</span>. About 3 MB each. Open source. No ads, no account, no crypto miner in the basement.</p>
+<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-Setup-2.1.6.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-2.1.6.apk">Get it for Android</a></div>
+<p class="small"><span id="ver">Version 2.1.6</span>. About 6 MB for Windows, 3 MB for Android. Open source. No ads, no account, no crypto miner in the basement.</p>
 </div></div>
 
 <section class="band" id="downloads"><div class="wrap wall"><div>
@@ -94,7 +94,7 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 
 <section id="table"><div class="wrap">
 <h2>The periodic table of BITTI.</h2>
-<p class="lead" style="margin-top:20px">Forty things the engine and apps do. Poke one.</p>
+<p class="lead" style="margin-top:20px">Forty-four things the engine and apps do. Poke one.</p>
 <div class="pt" id="pt"></div><div class="info" aria-live="polite"><h3 id="en"></h3><p class="lead" id="ed"></p></div>
 </div></section>
 
@@ -119,34 +119,43 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 </div></div></section>
 
 <section class="band"><div class="wrap">
-<h2>The whole engine fits in your pocket.</h2><p class="lead" style="margin-top:20px">Android gets the same C++ engine as the PC, and the same blunt answers. Pull the SD card mid-download and it waits politely for you to put it back.</p>
+<h2>The whole engine fits in your pocket.</h2><p class="lead" style="margin-top:20px">Android gets the same C++ engine as the PC, and the same blunt answers. Pull the SD card mid-download and it waits politely for you to put it back. Tap Quit in the notification and it quits right there. No app opening to ask if you are sure.</p>
 <div class="phones"><figure><img class="shot" src="img/phone-list.webp" width="720" height="1559" loading="lazy" alt="Android list of torrents with piece maps"></figure><figure><img class="shot" src="img/phone-blocked.webp" width="720" height="1559" loading="lazy" alt="Android details screen explaining that 20 pieces are with nobody"></figure><figure><img class="shot" src="img/phone-ok.webp" width="720" height="1559" loading="lazy" alt="Android details screen saying the download can finish"></figure><figure><img class="shot" src="img/phone-light.webp" width="720" height="1559" loading="lazy" alt="The light theme"></figure></div>
 </div></section>
 
 <section><div class="wrap">
 <h2>Numbers we can look in the eye.</h2>
-<div class="facts"><div><b>111 MiB/s</b><span>one seed to one downloader, checked and written to disk, with one two-core machine playing both roles</span></div><div><b>234</b><span>trackers answered last night&rsquo;s knock on 3,639 doors. BITTI starts with those</span></div><div><b>1 real PC</b><span>installs, runs and removes every new build, before you ever see it</span></div><div><b>32 / 32</b><span>checks passed with real engines trading real files with each other</span></div></div>
+<div class="facts"><div><b>111 MiB/s</b><span>one seed to one downloader, checked and written to disk, with one two-core machine playing both roles</span></div><div><b>234</b><span>trackers answered last night&rsquo;s knock on 3,639 doors. BITTI starts with those</span></div><div><b>1 real PC</b><span>installs, runs and removes every new build, before you ever see it</span></div><div><b>37 / 37</b><span>checks passed with real engines trading real files with each other</span></div></div>
+<h3 style="margin-top:clamp(48px,6vw,72px)">What a change survives before you see it</h3><div class="not">
+<p><b>Every memory access watched.</b> The engine runs its tests with sanitizers on. On day one they found a crash on quitting, in our own code. Fixed the same day.</p>
+<p><b>Quit in the middle of everything, 60 times.</b> With lookups, announces and requests still in the air.</p>
+<p><b>1,400 people in one room.</b> All connected at once, and a newcomer still gets the file.</p>
+<p><b>Every Android screen, opened.</b> On the real phone engine, running on an emulated phone processor.</p>
+<p><b>The VPN, pulled out mid-download.</b> Every packet counted. On the normal line: none.</p>
+<p><b>A stranger reads the code.</b> GitHub&rsquo;s scanner goes over it on every change and every week.</p></div>
 <p class="lead" style="margin-top:44px">World&rsquo;s fastest? We will not say that, because nobody can. Your speed belongs to your line and your swarm. We promise you will never again wonder why.</p>
 </div></section>
 
 <section class="band" id="get"><div class="wrap">
 <div class="pair"><div><h2>Even the installer shows off.</h2><p class="lead">81 pieces fly in and lock together while your files are copied. It asks Windows for the firewall once, then never bothers you again.</p></div><img class="shot" src="img/installer.png" width="1400" height="879" loading="lazy" alt="The BITTI setup at 28 percent, with pieces flying into place"></div><h2 style="margin-top:clamp(72px,9vw,120px)">Your turn.</h2>
-<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe">Download the setup</a>
-<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe -OutFile $env:TEMP\bitti.exe
+<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-Setup-2.1.6.exe">Download the setup</a>
+<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-Setup-2.1.6.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe
 &amp; $env:TEMP\bitti.exe /S /firewall /launch</pre></div>
-<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-2.1.5.apk">Download the APK</a>
-<pre>adb install BITTI-2.1.5.apk
-apksigner verify --print-certs BITTI-2.1.5.apk</pre></div></div>
+<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-2.1.6.apk">Download the APK</a>
+<pre>adb install BITTI-2.1.6.apk
+apksigner verify --print-certs BITTI-2.1.6.apk</pre></div></div>
 <p class="lead" style="margin-top:32px">Trust nobody, us included. Every file is signed. <a href="https://github.com/nanumanojbhat/BITTI/blob/main/docs/SIGNING.md">Check it yourself</a>.</p>
+<p class="small" id="scan" style="max-width:none" hidden></p>
 </div></section>
 
 <section><div class="wrap"><h2>The bad news, before you find it yourself.</h2><div class="not">
 <p><b>No iPhone app.</b> If someone offers you one, run.</p>
 <p><b>Windows will grumble about the publisher.</b> Free trusted certificates go to projects with a track record. Day one has no track record. A Microsoft Store package is prepared; Microsoft signs those itself.</p>
+<p><b>Your antivirus may not like us.</b> Some judge a new program by its looks, and BITTI is new, signed at home, and talks to strangers for a living. Trend Micro&rsquo;s guessing engine has done it. We show every release to about 70 scanners and print the answer next to the download, good or bad. If yours complains, compare the file with SHA256SUMS.txt and report a false alarm. Please do not switch your antivirus off for us.</p>
 <p><b>Browser peers rest while you use a proxy.</b> WebRTC would talk around it, so BITTI switches it off.</p>
 <p><b>The Android VPN lock guards BITTI, not your phone.</b> It is new, off by default, and not yet tried on a real phone. For the whole phone, use Android&rsquo;s own &ldquo;Block connections without VPN&rdquo;.</p>
-<p><b>BITTI does make a few calls home, and none of them are about you.</b> It asks GitHub for new versions once a day (you can switch that off, or all of it with Offline mode), refreshes tracker lists from GitHub and mirrors, and on Android may use public DNS when the phone&rsquo;s own fails. No telemetry. A magnet&rsquo;s file list comes from peers, never from a public cache. This page asks GitHub for the download count. <a href="https://github.com/nanumanojbhat/BITTI/blob/main/PRIVACY.md">The full list</a>.</p></div></div></section>
+<p><b>BITTI does make a few calls home, and none of them are about you.</b> It asks GitHub for new versions once a day (you can switch that off, or all of it with Offline mode), refreshes tracker lists from GitHub and mirrors, and on Android may use public DNS when the phone&rsquo;s own fails. No telemetry. A magnet&rsquo;s file list comes from peers, never from a public cache. This page asks GitHub for the download count and the scan result. <a href="https://github.com/nanumanojbhat/BITTI/blob/main/PRIVACY.md">The full list</a>.</p></div></div></section>
 <section id="legal"><div class="wrap"><h2>The small print.</h2><div class="not">
 <p><b>Lawful use.</b> BITTI is a general-purpose BitTorrent client. Share and download only what you have the right to. Following the law, copyright included, is your responsibility.</p>
 <p><b>No content from us.</b> BITTI does not host, store, or distribute any files. Its search feature queries third-party public sources directly, and any published tracker lists are provided solely as neutral protocol endpoints without monitoring or endorsing the content in any swarm.</p>
@@ -178,6 +187,8 @@ const T=$('tiles');for(let i=0;i<81;i++)T.append(mk('i'));
 function count(n){$('dln').textContent=n.toLocaleString('en-IN');const per=Math.max(1,Math.ceil(n/81)),k=Math.floor(n/per);$('dlt').textContent=n===0?'downloads. Launch day.':n===1?'download. A legend.':'downloads and counting';$('dls').textContent=n===0?'Tile number one is still dark. It could be yours. GitHub counts, setup and APK only.':per===1?'Every download lights a tile. GitHub counts, setup and APK only.':`Each tile is ${per.toLocaleString('en-IN')} downloads. GitHub counts, setup and APK only.`;[...T.children].forEach((e,i)=>setTimeout(()=>e.classList.toggle('on',i<k),i*14))}
 const app=a=>/\.(exe|apk)$/.test(a.name);
 fetch('https://api.github.com/repos/nanumanojbhat/BITTI/releases?per_page=100').then(r=>r.ok?r.json():Promise.reject()).then(rs=>{count(rs.flatMap(r=>r.assets).filter(app).reduce((n,a)=>n+a.download_count,0));const L=rs.find(r=>!r.draft&&!r.prerelease);if(!L)return;$('ver').textContent='Version '+L.tag_name.replace(/^v/,'');for(const[k,x]of[['win',/Setup.*\.exe$/],['apk',/\.apk$/]]){const a=L.assets.find(a=>x.test(a.name));if(a&&a.browser_download_url.startsWith('https://github.com/nanumanojbhat/BITTI/'))document.querySelectorAll(`[data-dl=${k}]`).forEach(e=>e.href=a.browser_download_url)}}).catch(()=>fetch('https://raw.githubusercontent.com/nanumanojbhat/BITTI/stats/downloads.json').then(r=>r.json()).then(j=>count(j.total))).catch(()=>{$('dln').textContent='?';$('dls').textContent='GitHub is not answering your browser right now. Every download still lights a tile.'});
+// what the antivirus engines said
+fetch('https://raw.githubusercontent.com/nanumanojbhat/BITTI/scans/scan.json').then(r=>r.ok?r.json():Promise.reject()).then(j=>{const p=$('scan');p.append('VirusTotal on version '+j.version+', '+j.date+': ');j.files.forEach((f,i)=>{const a=mk('a'),by=Object.keys(f.by);a.textContent=(/\.apk$/.test(f.name)?'Android':'Windows')+', '+(f.flagged?f.flagged+' of '+f.engines+' scanners flag it ('+by.join(', ')+')':'0 of '+f.engines+' scanners flag it');a.href='https://www.virustotal.com/gui/file/'+encodeURIComponent(f.sha256);if(i)p.append('. ');p.append(a)});p.append('.');p.hidden=false}).catch(()=>{});
 // whose fault
 const S=[['line','Your line',1,120,60,v=>v+' MB/s'],['cap','Limit you set',1,121,121,v=>v>120?'none':v+' MB/s'],['disk','Your disk',1,300,180,v=>v+' MB/s'],['np','People sharing',0,60,9,v=>v],['up','Each one uploads',1,50,14,v=>(v/10).toFixed(1)+' MB/s'],['slot','Of them, giving you a slot',0,100,80,v=>v+'%']],V={},lab={};
 for(const[k,n,a,b,v,f]of S){const l=mk('label'),o=mk('output'),i=mk('input');i.type='range';i.min=a;i.max=b;i.value=v;V[k]=v;lab[k]=l;l.append(n,o,i);o.textContent=f(v);i.oninput=()=>{V[k]=+i.value;o.textContent=f(V[k]);why()};$('sl').append(l)}
@@ -211,6 +222,7 @@ m|Ut|uTP|Backs off when your line gets busy, so the video call survives the down
 m|Wt|WebTorrent|People downloading inside a web browser are peers too. BITTI speaks their language and interprets for everyone else.
 m|Tc|TCP|The old warhorse. BITTI remembers which peer prefers which.
 m|Hp|Hole punching|Two people behind two routers, introduced by a third. Romantic, really.
+m|Ss|Super seeding|You have the only full copy? Everyone gets a different piece and has to share. In our test it cut the seed’s upload by about a fifth, and everybody waited a third longer or more. Your call.
 m|Up|UPnP|Politely asks the router to open a door.
 m|Np|NAT-PMP|Asks the other kind of router, and believes the door number it is given.
 m|V6|IPv6|Trackers, DHT and peers. Written and reviewed, still waiting for its first real network test.

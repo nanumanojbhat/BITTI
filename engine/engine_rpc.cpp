@@ -128,7 +128,7 @@ static J TorrentJ(const TorrentSnap& t) {
         .set("eta", J::Num((double)t.eta)).set("category", J::Str(ToUtf8(t.category))).set("savePath", J::Str(ToUtf8(t.savePath))).set("error", J::Str(ToUtf8(t.error))).set("vaulted", J::Bool(t.vaulted)).set("workflow", J::Str(ToUtf8(t.wfStatus)));
     // extended fields (Android UI); doubles are clamped so the JSON stays valid
     auto fin = [](double v, double lo, double hi) { return std::isfinite(v) ? std::min(hi, std::max(lo, v)) : lo; };
-    o.set("swarmSeeds", J::Num(t.swarmSeeds)).set("swarmPeers", J::Num(t.swarmPeers)).set("availability", J::Num(fin(t.availability, 0, 1e6))).set("sequential", J::Bool(t.sequential)).set("forceStart", J::Bool(t.forceStart))
+    o.set("swarmSeeds", J::Num(t.swarmSeeds)).set("swarmPeers", J::Num(t.swarmPeers)).set("availability", J::Num(fin(t.availability, 0, 1e6))).set("sequential", J::Bool(t.sequential)).set("superSeed", J::Bool(t.superSeed)).set("superNow", J::Bool(t.superNow)).set("forceStart", J::Bool(t.forceStart))
         .set("dlLimit", J::Num(t.dlLimit)).set("ulLimit", J::Num(t.ulLimit)).set("queuePos", J::Num(t.queuePos)).set("numPieces", J::Num(t.numPieces)).set("havePieces", J::Num(t.havePieces)).set("pieceLen", J::Num((double)t.pieceLen))
         .set("addedTime", J::Num((double)t.addedTime)).set("completedTime", J::Num((double)t.completedTime)).set("activeSecs", J::Num((double)t.activeSecs)).set("trackersWorking", J::Num(t.trackersWorking)).set("trackersTotal", J::Num(t.trackersTotal))
         .set("connectable", J::Bool(t.connectable)).set("comment", J::Str(ToUtf8(t.comment))).set("isPrivate", J::Bool(t.isPrivate)).set("wantedSize", J::Num((double)t.wantedSize)).set("wantedDone", J::Num((double)t.wantedDone))
@@ -215,7 +215,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
     if (m == "torrents.setFilePriority") { eng::SetFilePriority(idOf(), (int)p.num("index"), (int)p.num("priority")); return J::Bool(true); }
     if (m == "torrents.magnet") return J::Str(eng::GetMagnet(idOf()));
     // ---- extended torrent control / detail (Android UI). Every one of these answers -32001 for an id that does not exist.
-    if (m == "torrents.peers" || m == "torrents.trackers" || m == "torrents.listTrackers" || m == "torrents.setForceStart" || m == "torrents.setSequential" || m == "torrents.setLimits" || m == "torrents.reannounce" || m == "torrents.queueMove" || m == "torrents.setMove") {
+    if (m == "torrents.peers" || m == "torrents.trackers" || m == "torrents.listTrackers" || m == "torrents.setForceStart" || m == "torrents.setSequential" || m == "torrents.setSuperSeed" || m == "torrents.setLimits" || m == "torrents.reannounce" || m == "torrents.queueMove" || m == "torrents.setMove") {
         TorrentSnap cur; if (!eng::GetTorrent(idOf(), cur)) { errCode = -32001; errMsg = "No such torrent"; return J(); }
         if (m == "torrents.peers") {
             std::vector<PeerSnap> v; eng::GetPeers(cur.id, v); J a = J::Arr();
@@ -230,6 +230,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
         }
         if (m == "torrents.setForceStart") { eng::SetForceStart(cur.id, p.boolean("on")); return J::Bool(true); }
         if (m == "torrents.setSequential") { eng::SetSequential(cur.id, p.boolean("on")); return J::Bool(true); }
+        if (m == "torrents.setSuperSeed") { eng::SetSuperSeed(cur.id, p.boolean("on")); return J::Bool(true); }
         if (m == "torrents.setLimits") { // KiB/s, 0 = unlimited; a missing field keeps the current value
             int d = p.get("dlKiB") ? (int)std::min(1e7, std::max(0.0, p.num("dlKiB"))) : cur.dlLimit, u = p.get("ulKiB") ? (int)std::min(1e7, std::max(0.0, p.num("ulKiB"))) : cur.ulLimit;
             eng::SetTorrentLimits(cur.id, d, u); return J::Bool(true);
@@ -413,7 +414,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
         if (p.get("maxActiveDownloads")) st.maxActiveDownloads = std::max(1, (int)p.num("maxActiveDownloads")); if (p.get("seedRatio")) st.seedRatio = std::max(0.0, p.num("seedRatio"));
         if (p.get("dht")) st.dht = p.boolean("dht"); if (p.get("pex")) st.pex = p.boolean("pex"); if (p.get("utp")) st.utp = p.boolean("utp"); if (p.get("encryption")) st.encryption = std::min(2, std::max(0, (int)p.num("encryption")));
         auto clampI = [&](const char* k, int lo, int hi) { return (int)std::min<double>(hi, std::max<double>(lo, p.num(k))); };
-        if (p.get("maxPeersPerTorrent")) st.maxPeersPerTorrent = clampI("maxPeersPerTorrent", 5, 400); if (p.get("maxPeersGlobal")) st.maxPeersGlobal = clampI("maxPeersGlobal", 20, 900);
+        if (p.get("maxPeersPerTorrent")) st.maxPeersPerTorrent = clampI("maxPeersPerTorrent", 5, 400); if (p.get("maxPeersGlobal")) st.maxPeersGlobal = clampI("maxPeersGlobal", 20, 2000);
         if (p.get("uploadSlots")) st.uploadSlots = clampI("uploadSlots", 1, 50);
         if (p.get("upnp")) st.upnp = p.boolean("upnp"); if (p.get("natpmp")) st.natpmp = p.boolean("natpmp"); if (p.get("webrtc")) st.XSet("webrtc", p.boolean("webrtc") ? 1 : 0); if (p.get("lsd")) st.lsd = p.boolean("lsd"); if (p.get("addPublicTrackers")) st.addPublicTrackers = p.boolean("addPublicTrackers");
         if (p.get("connRate")) st.XSet("connRate", clampI("connRate", 5, 300)); if (p.get("connTimeoutMs")) st.XSet("connTimeoutMs", clampI("connTimeoutMs", 2000, 30000)); if (p.get("maxHalfOpen")) st.XSet("maxHalfOpen", clampI("maxHalfOpen", 10, 400));
@@ -511,10 +512,11 @@ static DWORD WINAPI ConnMain(LPVOID a) {
 }
 static DWORD WINAPI AcceptMain(LPVOID) {
     while (g_srvRun) {
-        fd_set rs; FD_ZERO(&rs); SOCKET mx = 0; if (g_srv != INVALID_SOCKET) { FD_SET(g_srv, &rs); mx = std::max(mx, g_srv); } if (g_srv6 != INVALID_SOCKET) { FD_SET(g_srv6, &rs); mx = std::max(mx, g_srv6); }
-        timeval tv = { 0, 250000 }; if (select((int)mx + 1, &rs, nullptr, nullptr, &tv) <= 0) continue;
+        PollFd pf[2] = {}; int np = 0; for (SOCKET x : { g_srv, g_srv6 }) if (x != INVALID_SOCKET) { pf[np].fd = x; pf[np++].events = POLLIN; }
+        if (!np) { Sleep(50); continue; }
+        if (PollSockets(pf, np, 250) <= 0) continue;
         for (SOCKET ls : { g_srv, g_srv6 }) {
-            if (ls == INVALID_SOCKET || !FD_ISSET(ls, &rs)) continue; sockaddr_storage ss; socklen_t sl = sizeof ss; SOCKET c = accept(ls, (sockaddr*)&ss, &sl); if (c == INVALID_SOCKET) continue;
+            bool rdy = false; for (int k = 0; k < np; k++) if (pf[k].fd == ls && (pf[k].revents & POLLIN)) rdy = true; if (ls == INVALID_SOCKET || !rdy) continue; sockaddr_storage ss; socklen_t sl = sizeof ss; SOCKET c = accept(ls, (sockaddr*)&ss, &sl); if (c == INVALID_SOCKET) continue;
             if (g_conns >= 48) { closesocket(c); continue; }
             std::string ip = "?"; char b[64] = {}; if (ss.ss_family == AF_INET) inet_ntop(AF_INET, &((sockaddr_in*)&ss)->sin_addr, b, sizeof b); else inet_ntop(AF_INET6, &((sockaddr_in6*)&ss)->sin6_addr, b, sizeof b); ip = b;
             g_conns++; HANDLE h = CreateThread(nullptr, 0, ConnMain, new ConnArg{ c, ip }, 0, nullptr); if (h) CloseHandle(h); else { g_conns--; closesocket(c); }

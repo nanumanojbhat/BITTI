@@ -237,6 +237,7 @@ final class RowView extends View {
         if (seeding) tok("Ratio " + Fmt.ratio(o.optDouble("ratio", 0)), MainActivity.MUT, false, nTok > 0, false);
         if (o.optBoolean("forceStart", false)) tok("Force", MainActivity.AMB, true, false, false);
         if (o.optBoolean("sequential", false)) tok("Seq", Theme.DL, true, false, false);
+        if (o.optBoolean("superNow", false)) tok("Super", Theme.DL, true, false, false);
         if (o.optBoolean("moving", false)) tok("Moving", MainActivity.AMB, true, false, false);
     }
 

@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #ifdef _WIN32
+#undef FD_SETSIZE
 #define FD_SETSIZE 1024
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -15,6 +16,17 @@
 #include <memory>
 #include <functional>
 #include <atomic>
+
+#ifdef _WIN32
+typedef WSAPOLLFD PollFd;
+static inline int PollSockets(PollFd* p, size_t n, int ms) { return WSAPoll(p, (ULONG)n, ms); }
+#else
+#include <poll.h>
+typedef pollfd PollFd;
+static inline int PollSockets(PollFd* p, size_t n, int ms) { return poll(p, (nfds_t)n, ms); }
+#endif
+// one socket; true when it can be read / written, or has failed
+static inline bool WaitSocket(SOCKET s, bool write, int ms) { PollFd p = {}; p.fd = s; p.events = write ? POLLOUT : POLLIN; return PollSockets(&p, 1, ms) > 0; }
 
 typedef unsigned long long u64;
 static inline u64 NowMs() { return GetTickCount64(); }
@@ -120,6 +132,8 @@ struct Peer {
     // Agent A's ban logic: read this. Counts pieces this peer helped deliver that failed their SHA hash during this connection (a peer that was the only contributor to a bad piece gets a strike each time).
     // The torrent-wide, per-address (survives reconnects) value is Torrent::badStrikes / PeerBadStrikes(). Suggested policy: ban at >= 3.
     int badStrikes = 0;
+    // super seeding (BEP 16): this peer was told that we have nothing and is offered two pieces at a time
+    bool ss = false; std::vector<bool> ssShown; int ssPiece[2] = { -1, -1 }; u64 ssOwn[2] = { 0, 0 };
 };
 static inline const bytes& PeerIh(const Peer* p);
 
@@ -172,7 +186,7 @@ struct Torrent {
     std::vector<Tracker> trackers;
     std::map<Addr, Candidate> cands;
     std::vector<Peer*> peers;
-    bool sequential = false, forceStart = false;
+    bool sequential = false, forceStart = false, superSeed = false; std::vector<uint16_t> ssGiven; // super seeding: how often each piece was offered
     int dlLimit = 0, ulLimit = 0; double dlTokens = 0, ulTokens = 0;
     Rate dl, ul; int64_t downloaded = 0, uploaded = 0, sessDown = 0, sessUp = 0, wasted = 0;
     int64_t addedTime = 0, completedTime = 0, activeSecs = 0;

@@ -1,0 +1,27 @@
+name: virustotal
+# Shows every release to about 70 antivirus engines, again every week, and puts the answer on the page and in the README. Whatever it is.
+on:
+  release: { types: [published] }
+  schedule: [{ cron: '7 3 * * 2' }]
+  workflow_dispatch: {}
+permissions: {}
+concurrency: { group: virustotal, cancel-in-progress: false }
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: scan
+        env: { VT_KEY: '${{ secrets.VT_KEY }}' }
+        run: |
+          [ -n "$VT_KEY" ] || { echo "::notice::No VT_KEY secret yet, nothing scanned"; exit 0; }
+          TAG=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName); mkdir d && gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D d -p '*.exe' -p '*.apk'
+          python3 tools/virustotal.py "${TAG#v}" out d/*.exe d/*.apk && echo "done=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.scan.outputs.done == 'yes'
+        run: |
+          cd out && git init -q -b scans && git add . && git -c user.name=scans -c user.email=scans@users.noreply.github.com commit -qm "$(date -u +%F)"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" scans

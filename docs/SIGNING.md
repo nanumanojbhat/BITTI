@@ -17,15 +17,15 @@ Public keys are in `keys/`: `bitti-release-ed25519.pub`, `bitti-release-gpg.asc`
 ## Verify (PowerShell)
 ```powershell
 cd $env:USERPROFILE\Downloads
-Get-FileHash .\BITTI-Setup-2.1.5.exe -Algorithm SHA256        # compare with SHA256SUMS.txt
-Get-AuthenticodeSignature .\BITTI-Setup-2.1.5.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+Get-FileHash .\BITTI-Setup-2.1.6.exe -Algorithm SHA256        # compare with SHA256SUMS.txt
+Get-AuthenticodeSignature .\BITTI-Setup-2.1.6.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 # OpenSSH (Windows 10/11 ships ssh-keygen)
 ssh-keygen -Y verify -f allowed_signers -I bitti-release -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt
 # GnuPG (Gpg4win): gpg --import bitti-release-gpg.asc ; gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 ```
 ## Verify (Android, from a PC)
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs BITTI-2.1.5.apk
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs BITTI-2.1.6.apk
 # the certificate SHA-256 must match keys/bitti-apk-signing-cert.pem
 ```
 The same APK key signs every update, so Android refuses an update signed by anyone else.
@@ -54,6 +54,6 @@ Android: from 2027 Google plans to ask for developer verification in every count
 
 ## Making a release
 ```bash
-KEYS=/secure/keys VERSION=2.1.5 BUILD_TOOLS=/path/to/build-tools tools/sign-release.sh
+KEYS=/secure/keys VERSION=2.1.6 BUILD_TOOLS=/path/to/build-tools tools/sign-release.sh
 ```
 The private keys (`bitti-release.p12` + `release.pass`, `bitti-codesign.key`, `bitti-release-ed25519`, the GPG secret key) are never committed. Keep an offline copy: losing the APK key means users must uninstall before they can install a build signed with a new key.

@@ -56,6 +56,9 @@ Ignores the queue limit and clears a user pause.
 
 ### torrents.setSequential {id, on} -> true  NEW
 
+### torrents.setSuperSeed {id, on} -> true  (2.1.6)
+Super seeding (BEP 16) while this is the only full copy. Kept across restarts. `superSeed` in torrents.list is the switch, `superNow` tells whether it is at work.
+
 ### torrents.setLimits {id, dlKiB?, ulKiB?} -> true  NEW
 KiB/s, 0 = unlimited. A field that is left out keeps its current value.
 

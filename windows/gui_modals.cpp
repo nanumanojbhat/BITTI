@@ -138,7 +138,7 @@ static void HarvestSettingsPage() {
     case 0: S.downloadDir = EditText(1); S.watchDir = EditText(2); break;
     case 1: S.dlLimit = std::max(0, EditInt(1, 0)); S.ulLimit = std::max(0, EditInt(2, 0)); S.altDlLimit = std::max(0, EditInt(3, 0)); S.altUlLimit = std::max(0, EditInt(4, 0));
             S.schedFrom = std::max(0, std::min(23, EditInt(5, 1))); S.schedTo = std::max(0, std::min(24, EditInt(6, 7))); break;
-    case 2: { int old = S.port, p = EditInt(1, old); S.port = (p >= 1024 && p <= 65535) ? p : (old >= 1024 && old <= 65535 ? old : 51413); } S.maxPeersPerTorrent = std::max(5, EditInt(2, 80)); S.maxPeersGlobal = std::max(20, std::min(900, EditInt(3, 500))); S.uploadSlots = std::max(1, EditInt(4, 8)); break;
+    case 2: { int old = S.port, p = EditInt(1, old); S.port = (p >= 1024 && p <= 65535) ? p : (old >= 1024 && old <= 65535 ? old : 51413); } S.maxPeersPerTorrent = std::max(5, EditInt(2, 80)); S.maxPeersGlobal = std::max(20, std::min(2000, EditInt(3, 500))); S.uploadSlots = std::max(1, EditInt(4, 8)); break;
     case 3: S.maxActiveDownloads = std::max(0, EditInt(1, 5)); S.seedRatio = std::max(0.0, EditDouble(2, 0)); break;
     case 4: S.ipFilterPath = EditText(1); break;
     case 5: S.dataLimitMB = std::max(0, std::min(100000000, EditInt(1, 0))); break;
@@ -499,7 +499,7 @@ static std::vector<PalItem> PaletteItems() {
     static const struct { const wchar_t* l; const wchar_t* h; int a; } cmds[] = {
         {L"Open .torrent file", L"Ctrl+O", A_OPEN_FILE}, {L"Add magnet links", L"Ctrl+U", A_ADD_MAGNET}, {L"Paste from clipboard", L"Ctrl+V", A_PASTE}, {L"Create new torrent", L"Ctrl+N", A_CREATE},
         {L"Pause selected", L"Space", A_PAUSE}, {L"Resume selected", L"Space", A_RESUME}, {L"Pause all", L"", A_PAUSE_ALL}, {L"Resume all", L"", A_RESUME_ALL},
-        {L"Toggle alternative speed limits", L"Ctrl+T", A_ALT_SPEED}, {L"Play now (stream in order)", L"", A_PLAY}, {L"Toggle sequential download", L"", A_SEQUENTIAL},
+        {L"Toggle alternative speed limits", L"Ctrl+T", A_ALT_SPEED}, {L"Play now (stream in order)", L"", A_PLAY}, {L"Toggle sequential download", L"", A_SEQUENTIAL}, {L"Toggle super seeding", L"", A_SUPERSEED},
         {L"Force start", L"", A_FORCE}, {L"Torrent options & limits", L"Ctrl+E", A_OPTIONS}, {L"Show in folder", L"Enter", A_OPEN_FOLDER}, {L"Copy magnet link", L"Ctrl+C", A_COPY_MAGNET},
         {L"Save .torrent file", L"", A_EXPORT}, {L"Verify local data", L"Ctrl+R", A_RECHECK}, {L"Find more peers now", L"F5", A_REANNOUNCE}, {L"Add trackers", L"", A_ADD_TRACKERS},
         {L"Remove", L"Del", A_REMOVE}, {L"Remove and recycle files", L"Shift+Del", A_REMOVE_DATA}, {L"Settings", L"Ctrl+,", A_SETTINGS}, {L"Keyboard shortcuts", L"?", A_SHORTCUTS},

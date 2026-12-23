@@ -16,7 +16,6 @@
 // Exit codes: 0 ok, 1 error, 2 cancelled, 3 another setup is already running.
 #define LIFE_NO_ENGINE
 #include "../../windows/gui_lifecycle.cpp"
-#include "inflate.h"
 #include <d2d1.h>
 #include <dwrite.h>
 #include <shobjidl.h>
@@ -97,9 +96,10 @@ static bool IsElevated() {
 static bool Payload(const BYTE** p, DWORD* n) {
     HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(IDR_PAYLOAD), MAKEINTRESOURCEW(10) /* RT_RCDATA */); if (!r) return false;
     HGLOBAL g = LoadResource(nullptr, r); if (!g) return false;
-    static std::vector<uint8_t> app; const BYTE* z = (const BYTE*)LockResource(g); if (!z) return false;
-    if (app.empty() && !unpack::Unpack(z, SizeofResource(nullptr, r), app)) { app.clear(); return false; } // checks size, CRC-32 and the program header
-    *p = app.data(); *n = (DWORD)app.size(); return true;
+    const BYTE* z = (const BYTE*)LockResource(g); DWORD len = SizeofResource(nullptr, r); if (!z || len != PAYLOAD_SIZE || z[0] != 'M' || z[1] != 'Z') return false;
+    static int good = -1; // the program is stored as it is, so anybody (and any scanner) can look inside; a damaged download is refused
+    if (good < 0) { uint32_t c = ~0u; for (DWORD i = 0; i < len; i++) { c ^= z[i]; for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1))); } good = ~c == PAYLOAD_CRC; }
+    *p = z; *n = len; return good == 1;
 }
 static int64_t FileSize(const std::wstring& p) { WIN32_FILE_ATTRIBUTE_DATA a; if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) return 0; return ((int64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow; }
 

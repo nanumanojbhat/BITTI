@@ -237,7 +237,7 @@ final class HomeSettings {
             row("Peers per torrent", "Most peers one torrent keeps connected", vMpt, new View.OnClickListener() { public void onClick(View v) {
                 askNumber("Peers per torrent", Prefs.maxPeers(c) > 0 ? Prefs.maxPeers(c) : 200, 5, 400, 5, "peers", null, new Num() { public void set(int n) { Prefs.setMaxPeers(c, n); } }); } }),
             row("Peers overall", "Most peers kept connected across all torrents", vMpg, new View.OnClickListener() { public void onClick(View v) {
-                askNumber("Peers overall", Prefs.maxPeersGlobal(c) > 0 ? Prefs.maxPeersGlobal(c) : 600, 20, 600, 10, "peers", null, new Num() { public void set(int n) { Prefs.setMaxPeersGlobal(c, n); } }); } }),
+                askNumber("Peers overall", Prefs.maxPeersGlobal(c) > 0 ? Prefs.maxPeersGlobal(c) : 600, 20, 2000, 10, "peers", null, new Num() { public void set(int n) { Prefs.setMaxPeersGlobal(c, n); } }); } }),
             row("New connections per second", "How fast BITTI tries new peers", vRate, new View.OnClickListener() { public void onClick(View v) {
                 askNumber("New connections per second", HomeAppearance.Store.engInt(c, "connRate", 40), 5, 300, 5, "per second", null, new Num() { public void set(int n) { HomeAppearance.Store.setEngInt(c, "connRate", n); } }); } }),
             row("Reset limits", "Back to the defaults: 200, 600 and 40", null, new View.OnClickListener() { public void onClick(View v) {

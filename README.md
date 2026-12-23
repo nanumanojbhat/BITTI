@@ -4,6 +4,7 @@
 <a href="https://github.com/nanumanojbhat/BITTI/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnanumanojbhat%2FBITTI%2Fstats%2Fdownloads.json&style=for-the-badge" alt="Total downloads"></a>
 <a href="https://github.com/nanumanojbhat/BITTI/releases/latest"><img src="https://img.shields.io/github/v/release/nanumanojbhat/BITTI?color=5b7cfa&label=release&style=for-the-badge" alt="Latest release"></a>
 <a href="https://github.com/nanumanojbhat/BITTI/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nanumanojbhat/BITTI/ci.yml?branch=main&label=tests&style=for-the-badge" alt="Tests"></a>
+<a href="https://nanumanojbhat.github.io/BITTI/#get"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnanumanojbhat%2FBITTI%2Fscans%2Fbadge.json&style=for-the-badge" alt="Antivirus engines that flag it"></a>
 <img src="https://img.shields.io/badge/licence-pick%201%20of%2010-ffb547?style=for-the-badge" alt="Pick one of ten licences">
 </p>
 
@@ -39,7 +40,7 @@ Same C++ engine on the phone and the PC, same blunt answers. Pull the SD card mi
 | DHT over IPv4 and IPv6 | **Browser peers over WebRTC (WebTorrent)** | v1 and v2 hashing, both swarms for hybrids | Play before it is done |
 | [About 3,100 trackers](docs/TRACKERS.md) | uTP that backs off for your video call, TCP, hole punching | Blames the peer who sent the broken block | Waits for unplugged drives |
 | Peer exchange, local discovery | UPnP and NAT-PMP | SOCKS5 and HTTP proxy, IP filter | Stops before the disk is full |
-| RSS rules, IRC announces | Web seeds, rarest first, endgame | VPN kill switch on Windows, VPN lock on Android | Unpacks, renames, tidies up |
+| RSS rules, IRC announces | Web seeds, rarest first, endgame, super seeding | VPN kill switch on Windows, VPN lock on Android | Unpacks, renames, tidies up |
 | Remembers good peers | Cross-seed without a second copy | Six kinds of signature | [JSON-RPC](docs/RPC_API.md) for your doorbell |
 
 ## Your browser friends can join now
@@ -49,7 +50,7 @@ Some people download inside a web page (WebTorrent). Most desktop clients cannot
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.6/BITTI-Setup-2.1.6.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
@@ -61,8 +62,9 @@ Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.m
 
 ## Numbers we can look in the eye
 - **111 MiB/s**, one seed to one downloader, hashed and written, with one two-core machine playing both roles. Your speed belongs to your line and your swarm.
-- **32 of 32** checks with real engines trading real files, 15 of 15 hybrid checks against libtorrent, 7 of 7 against the real WebTorrent client in a real Chromium, 43 of 43 unit checks, 19 of 19 on the exact Android engine under emulation, 12 of 12 Android checks.
+- **37 of 37** checks with real engines trading real files, 4 of 4 with 1,400 people connected at once, 15 of 15 hybrid checks against libtorrent, 7 of 7 against the real WebTorrent client in a real Chromium, 43 of 43 unit checks, 19 of 19 on the exact Android engine under emulation, 14 of 14 Android checks.
 - **32 of 32** VPN and proxy checks with every packet counted. We pulled the VPN out mid-download. Packets on the normal line: 0.
+- The same tests run again with every memory access watched. On day one that found a crash on quitting in our own code.
 - Every change is installed, run and uninstalled on a **real Windows machine**, firewall rule included.
 - **3,639** trackers get a knock on the door every night. 234 answered the first time.
 - **0** ads, accounts and telemetry.
@@ -70,6 +72,7 @@ Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.m
 World's fastest? We will not say that, because nobody can.
 
 ## The bad news, before you find it yourself
+- Your antivirus may not like us. Some judge a new program by its looks, and Trend Micro's guessing engine has flagged the setup. Every release goes to about 70 scanners, and the badge at the top shows the answer, good or bad. If yours complains: compare the file with `SHA256SUMS.txt`, report a false alarm, and leave your antivirus on.
 - No iPhone app. If someone offers you one, run.
 - Not tested yet: a real phone with this version (that includes the new Android VPN lock), IPv6 on a real network, routers that change the port.
 - Browser peers need WebRTC, and WebRTC would talk around a proxy, so it is off while you use one.
@@ -80,7 +83,7 @@ World's fastest? We will not say that, because nobody can.
 ## Build it yourself
 ```bash
 bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.5
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.6
 bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
 bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```

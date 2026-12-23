@@ -218,6 +218,13 @@ int ProxyFeedRest(Peer* p) { // internal continuation (state machine on already-
 // ------------------------------------------------------------------ blocking connect (threads): bound + proxied
 static bool SendAll(SOCKET s, const void* d, size_t n) { const char* c = (const char*)d; while (n) { int k = send(s, c, (int)n, 0); if (k <= 0) return false; c += k; n -= k; } return true; }
 static bool RecvN(SOCKET s, void* d, size_t n) { char* c = (char*)d; while (n) { int k = recv(s, c, (int)n, 0); if (k <= 0) return false; c += k; n -= k; } return true; }
+static bool WaitConnect(SOCKET s, int ms) {
+#ifdef _WIN32 // WSAPoll keeps quiet about refused connections before Windows 10 2004
+    fd_set w, e; FD_ZERO(&w); FD_ZERO(&e); FD_SET(s, &w); FD_SET(s, &e); timeval tv = { ms / 1000, (ms % 1000) * 1000 }; return select(0, nullptr, &w, &e, &tv) > 0;
+#else
+    return WaitSocket(s, true, ms);
+#endif
+}
 static SOCKET RawConnect(const sockaddr* sa, int len, int timeoutMs, bool bindLocal, std::wstring& err) {
     SOCKET s = socket(sa->sa_family, SOCK_STREAM, IPPROTO_TCP); if (s == INVALID_SOCKET) { err = L"Socket failed"; return INVALID_SOCKET; }
     if (bindLocal && !NetBindLocal(s, sa->sa_family == AF_INET6)) { closesocket(s); err = L"Bound adapter has no address for this IP family"; return INVALID_SOCKET; }
@@ -228,8 +235,7 @@ static SOCKET RawConnect(const sockaddr* sa, int len, int timeoutMs, bool bindLo
     u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
     int r = connect(s, sa, len);
     if (r != 0) {
-        fd_set w; FD_ZERO(&w); FD_SET(s, &w); timeval tv = { timeoutMs / 1000, (timeoutMs % 1000) * 1000 };
-        if (select((int)s + 1, nullptr, &w, nullptr, &tv) <= 0) { closesocket(s); err = L"Connection timed out"; return INVALID_SOCKET; }
+        if (!WaitConnect(s, timeoutMs)) { closesocket(s); err = L"Connection timed out"; return INVALID_SOCKET; }
         int so = 0; socklen_t sl = sizeof so; getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&so, &sl); if (so) { closesocket(s); err = L"Connection refused"; return INVALID_SOCKET; }
     }
     nb = 0; ioctlsocket(s, FIONBIO, &nb); return s;

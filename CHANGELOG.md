@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.6 (23 December 2026)
+**New**
+- Super seeding, for when you have the only full copy: everybody is given different pieces and has to share them. Off by default. In our test with slow uploaders the seed sent about a fifth less, and everybody finished a third later or more. It stops by itself once another full copy exists. Windows: right-click a torrent. Android: the torrent's menu.
+- More than 1,024 connections at once, up to 2,000 if you ask for it (Settings). The default stays as it was.
+
+**Better**
+- The Windows setup carries BITTI as it is, not packed. Antivirus programs distrust what they cannot read, and Trend Micro's guessing engine had flagged the setup. The download grows from 3 to 6 MB.
+- Every release goes to VirusTotal, and the page and README show the answer, good or bad.
+
 ## 2.1.5 (23 December 2026)
 **Android: notification buttons do their job on the spot**
 - **Quit** in the notification quits right there. BITTI no longer opens and no longer asks again. Downloads are saved and resume the next time you start it.

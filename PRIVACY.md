@@ -2,7 +2,7 @@
 
 BITTI collects no telemetry, no analytics and no crash reports. It has no account, no advertising code and no server of its own. Nothing about you or your torrents is sent to the developer.
 
-A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.5, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
+A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.6, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
 
 ## BITTI's own requests
 **Offline mode** (Windows: Settings, Connection. Android: Settings, Privacy & Security) stops all of these.
@@ -43,7 +43,7 @@ This is how BitTorrent works. It is public: **anyone in the same swarm can see y
 The browser extension passes the link you right-click to BITTI. It reads no pages and makes no requests of its own.
 
 ## The project page
-nanumanojbhat.github.io/BITTI is hosted by GitHub Pages and asks GitHub (api.github.com and raw.githubusercontent.com) for the version and the download count. It sets no cookies and has no analytics. A file you drop on the fake-file test is read in your browser and never uploaded.
+nanumanojbhat.github.io/BITTI is hosted by GitHub Pages and asks GitHub (api.github.com and raw.githubusercontent.com) for the version, the download count and the last VirusTotal result. It sets no cookies and has no analytics. A file you drop on the fake-file test is read in your browser and never uploaded. The project shows every release (setup and APK) to VirusTotal. The apps never send anything there.
 
 ## What stays on your device
 Settings, torrents, resume data, the swarm diary, download history and logs. A proxy password is encrypted by Windows, or kept in the app's private storage on Android, and is never part of a backup. Uninstall, or delete the BITTI data folder, to remove it all.

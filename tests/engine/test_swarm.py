@@ -104,6 +104,19 @@ try:
     A.call("torrents.resume", {"id": k}); check("fake guard respects the user's decision", wait(lambda: t(A, k)["progress"] == 1, 30), t(A, k)["state"])
     dbl, _, _ = make("Dbl", [("film.mp4.exe", blob(PL))], ROOT + "/src"); k = add(A, dbl); time.sleep(1.5); check("fake guard: film.mp4.exe stopped before any byte", t(A, k)["state"] == "paused" and t(A, k)["reality"] == 3, t(A, k))
 
+    # super seeding: one full copy, four people who know each other, a slow uplink. Compare what the seed had to send with and without it.
+    def spread(on, base):
+        tr, _, src2 = make("Sup%d" % on, [("s.bin", blob(160 * PL + on))], ROOT + "/src"); Z = node("Z%d" % on, base); shutil.copytree(src2, Z.save + "/Sup%d" % on); z = add(Z, tr); Z.call("torrents.recheck", {"id": z}); wait(lambda: t(Z, z)["state"] == "seeding")
+        if on: Z.call("torrents.setSuperSeed", {"id": z, "on": True})
+        now = t(Z, z).get("superNow"); Z.call("torrents.setLimits", {"id": z, "ulKiB": 700}); N = [node("Z%d%d" % (on, k), base + 10 + 10 * k) for k in range(4)]; I = [add(n, tr) for n in N]
+        for k in range(4): link(N[k], I[k], base); [link(N[k], I[k], base + 10 + 10 * j) for j in range(k)]
+        done = wait(lambda: all(t(n, i)["progress"] == 1 for n, i in zip(N, I)), 120); time.sleep(1.5); same = all(tree(n.save + "/Sup%d" % on) == tree(src2) for n in N); x = t(Z, z); up_ = x["uploaded"] / (160 * PL); [n.stop() for n in N]; Z.stop(); return done and same, up_, now, x
+    ok1, u1, n1, x1 = spread(1, 21100); ok0, u0, n0, _ = spread(0, 21200); print("     seed sent %.2f copies with super seeding, %.2f without" % (u1, u0))
+    check("super seeding: everybody finishes, files identical", ok1 and ok0); check("super seeding: at work while it is the only full copy", n1 is True and not n0); check("super seeding: about one copy leaves the seed", u1 < 1.5 and u1 < u0 + 0.05, (u1, u0))
+    check("super seeding: stops once another full copy exists", x1["superSeed"] and not x1["superNow"], (x1["superSeed"], x1["superNow"]))
+    lone, _, lsrc = make("Lone", [("l.bin", blob(60 * PL))], ROOT + "/src"); shutil.copytree(lsrc, S.save + "/Lone"); q = add(S, lone); S.call("torrents.recheck", {"id": q}); wait(lambda: t(S, q)["state"] == "seeding"); S.call("torrents.setSuperSeed", {"id": q, "on": True}); g = add(A, lone); link(A, g, 21000); t0 = time.time()
+    check("super seeding: a single downloader is not kept waiting", wait(lambda: t(A, g)["progress"] == 1, 30), t(A, g)["progress"])
+
     A.call("settings.set", {"excludeRegex": r"(?i)\.(txt|lnk)$|sample"}); ex, _, _ = make("Ex", [("a.bin", blob(PL)), ("READ.TXT", blob(500)), ("Sample/x.bin", blob(900))], ROOT + "/src"); k = add(A, ex)
     pr = [z["priority"] for z in A.call("torrents.files", {"id": k})]; check("exclude pattern with (?i) works", pr[0] > 0 and pr[1:] == [0, 0], pr)
 

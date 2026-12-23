@@ -77,7 +77,7 @@ final class HomeBackup {
             if (key.equals("turtleDl") || key.equals("turtleUl")) return n >= 1;
             if (key.equals("dlLimit") || key.equals("ulLimit") || key.equals("seedMinutes") || key.equals("minFreeMb")) return n >= 0;
             if (key.equals("maxPeers")) return n == 0 || (n >= 5 && n <= 400);
-            if (key.equals("maxPeersGlobal")) return n == 0 || (n >= 20 && n <= 900);
+            if (key.equals("maxPeersGlobal")) return n == 0 || (n >= 20 && n <= 2000);
             if (key.equals("eng.connRate")) return n >= 5 && n <= 300;
         }
         if (v instanceof Float && key.equals("seedRatioLimit")) { float f = (Float) v; return f >= 0f && f <= 1000f; }

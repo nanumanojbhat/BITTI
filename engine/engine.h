@@ -13,6 +13,7 @@ struct TorrentSnap {
     double progress = 0, dlRate = 0, ulRate = 0, ratio = 0, availability = 0, checkProgress = 0;
     int peers = 0, seeds = 0, swarmSeeds = -1, swarmPeers = -1, numPieces = 0, havePieces = 0, queuePos = 0;
     int64_t eta = -1, addedTime = 0, completedTime = 0, activeSecs = 0;
+    bool superSeed = false, superNow = false; // super seeding: switched on / doing it right now
     bool sequential = false, hasMeta = false, isPrivate = false, forceStart = false;
     int dlLimit = 0, ulLimit = 0; // KiB/s, 0 = unlimited
     bool moving = false; double moveProgress = 0; // MoveStorage in progress (0..1)
@@ -211,7 +212,7 @@ namespace eng {
     void Remove(int id, bool deleteFiles);
     void Recheck(int id);
     void Reannounce(int id);
-    void SetSequential(int id, bool on);
+    void SetSequential(int id, bool on); void SetSuperSeed(int id, bool on);
     void SetFilePriority(int id, int fileIdx, int prio);
     void SetTorrentLimits(int id, int dlKiB, int ulKiB);
     void SetCategory(int id, const std::wstring& cat);

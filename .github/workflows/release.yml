@@ -1,0 +1,29 @@
+name: release-draft
+# The author signs at home and pushes the finished files to the branch "outbox" (tools/outbox.sh). This job checks the signature against the key in the repository and
+# prepares a draft. It holds no key and cannot sign. A person presses Publish.
+on:
+  push: { branches: [outbox] }
+permissions: {}
+concurrency: { group: release-draft, cancel-in-progress: false }
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - name: Signature, checksums, version, tested commit
+        run: |
+          V=$(grep -oE 'APP_VERSION_A +"[0-9.]+' engine/brand.h | grep -oE '[0-9.]+$'); BASE=$(git rev-parse HEAD^)
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" -q .object.sha)" = "$BASE" ] || { echo "outbox is not on top of main"; exit 1; }
+          [ -z "$(git diff --name-only "$BASE" HEAD | grep -v '^outbox/')" ] || { echo "outbox changes the source"; exit 1; }
+          cd outbox; echo "bitti-release $(git show "$BASE:keys/bitti-release-ed25519.pub" | cut -d' ' -f1-2)" > /tmp/signers
+          ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt
+          for f in "BITTI-Setup-$V.exe" "BITTI-$V.apk"; do ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s "$f.sig" < "$f"; grep -q " $f\$" SHA256SUMS.txt; done
+          echo "V=$V" >> "$GITHUB_ENV"; echo "BASE=$BASE" >> "$GITHUB_ENV"
+      - name: Draft, then empty the outbox
+        run: |
+          gh release create "v$V" outbox/* -R "$GITHUB_REPOSITORY" --draft --target "$BASE" --title "BITTI $V" --notes-file <(python3 tools/release_notes.py "$V")
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/outbox"

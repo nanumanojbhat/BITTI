@@ -502,6 +502,7 @@ void DoAction(int act, int param) {
         if (GetSaveFileNameW(&of)) ShowToast(eng::ExportTorrent(fid, buf) ? L"Saved .torrent file" : L"Could not save the file");
     } break;
     case A_SEQUENTIAL: if (f) { bool on = !f->sequential; for (int id : ids) eng::SetSequential(id, on); ShowToast(on ? L"Sequential download on \x2014 pieces arrive in order" : L"Sequential download off"); } break;
+    case A_SUPERSEED: if (f) { bool on = !f->superSeed; for (int id : ids) eng::SetSuperSeed(id, on); ShowToast(on ? L"Super seeding on \x2014 for when you have the only full copy" : L"Super seeding off"); } break;
     case A_FORCE: if (f) { bool on = !f->forceStart; for (int id : ids) eng::SetForceStart(id, on); ShowToast(on ? L"Force started \x2014 skips the queue" : L"Back in the queue"); } break;
     case A_OPTIONS: if (f) OpenModal(M_OPTIONS, f->id); break;
     case A_ADD_TRACKERS: if (f) OpenModal(M_TRACKERS, f->id); break;
@@ -589,6 +590,7 @@ static void ContextMenu(int x, int y) {
     AppendMenuW(m, MF_STRING | (f->hasMeta ? 0 : MF_GRAYED), A_COPY_STREAM, L"Copy stream link");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (f->sequential ? MF_CHECKED : 0), A_SEQUENTIAL, L"Sequential download");
+    AppendMenuW(m, MF_STRING | (f->superSeed ? MF_CHECKED : 0), A_SUPERSEED, L"Super seeding (I have the only full copy)");
     AppendMenuW(m, MF_STRING, A_OPTIONS, L"Speed limits & options\x2026");
     HMENU cm = CreatePopupMenu(); std::set<std::wstring> cats; for (auto& t : G.list) if (!t.category.empty()) cats.insert(t.category);
     AppendMenuW(cm, MF_STRING | (f->category.empty() ? MF_CHECKED : 0), 2000, L"None");
@@ -1063,7 +1065,7 @@ static void DrawDetails(const RectF& area) {
         InfoRow(L + half + 20, y, half, L"Completed", DateStr(t->completedTime)); y += 24;
         UINT32 sc; std::wstring st = StateText(*t, &sc);
         InfoRow(L, y, half, L"Status", t->error.empty() ? st : t->error, t->error.empty() ? sc : C::err);
-        std::wstring opts = std::wstring(t->isPrivate ? L"Private" : L"Public") + (t->sequential ? L" \x00B7 sequential" : L"") + (t->forceStart ? L" \x00B7 forced" : L"");
+        std::wstring opts = std::wstring(t->isPrivate ? L"Private" : L"Public") + (t->sequential ? L" \x00B7 sequential" : L"") + (t->superNow ? L" \x00B7 super seeding" : L"") + (t->forceStart ? L" \x00B7 forced" : L"");
         if (t->dlLimit || t->ulLimit) { wchar_t b[64]; swprintf(b, 64, L" \x00B7 limit \x2193%d \x2191%d KB/s", t->dlLimit, t->ulLimit); opts += b; }
         InfoRow(L + half + 20, y, half, L"Mode", opts); y += 24;
         { wchar_t src[256]; swprintf(src, 256, L"%d of %d trackers working \x00B7 %d peers known, %d tried%ls \x00B7 DHT %d nodes%ls",

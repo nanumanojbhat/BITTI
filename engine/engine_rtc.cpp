@@ -77,8 +77,6 @@ void NoBlock(SOCKET s) {
 bool Pair(SOCKET p[2]) {
 #ifndef _WIN32
     int f[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, f)) return false; p[0] = f[0]; p[1] = f[1];
-    if (p[0] >= FD_SETSIZE - 8 && p[1] < p[0]) std::swap(p[0], p[1]); // p[0] is watched with select()
-    if (p[0] >= FD_SETSIZE - 8) { closesocket(p[0]); closesocket(p[1]); return false; }
 #else // a private loopback connection; the accepted side is checked, so another program cannot slip in
     SOCKET l = socket(AF_INET, SOCK_STREAM, 0); if (l == INVALID_SOCKET) return false; sockaddr_in a = {}, c = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); int n = sizeof a; BOOL ex = 1;
     setsockopt(l, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&ex, sizeof ex); p[0] = p[1] = INVALID_SOCKET;

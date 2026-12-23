@@ -877,6 +877,8 @@ public class MainActivity extends Activity {
         items.add(new HomeMenu.Item(2, Ui.RECHECK, "Force recheck"));
         items.add(new HomeMenu.Item(3, Ui.BOLT, force ? "Force start: turn off" : "Force start: turn on"));
         items.add(new HomeMenu.Item(4, Ui.SEQ, seq ? "Sequential: turn off" : "Sequential: turn on"));
+        final boolean sup = t.optBoolean("superSeed", false);
+        if (sup || t.optDouble("progress", 0) >= 1) items.add(new HomeMenu.Item(10, Ui.SHARE, sup ? "Super seeding: turn off" : "Super seeding: I have the only full copy"));
         items.add(new HomeMenu.Item(5, Ui.COPY, "Copy magnet"));
         items.add(new HomeMenu.Item(6, Ui.SHARE, "Share magnet"));
         items.add(new HomeMenu.Item(7, Ui.INFO, "Open details"));
@@ -890,6 +892,7 @@ public class MainActivity extends Activity {
                 case 2: rpc("torrents.recheck", id, null, null, "Rechecking  " + nm(t)); break;
                 case 3: rpc("torrents.setForceStart", id, "on", !force, force ? "Force start off" : "Force start on  " + nm(t)); break;
                 case 4: rpc("torrents.setSequential", id, "on", !seq, seq ? "Sequential off" : "Sequential on  " + nm(t)); break;
+                case 10: rpc("torrents.setSuperSeed", id, "on", !sup, sup ? "Super seeding off" : "Super seeding on  " + nm(t)); break;
                 case 5: magnet(id, false); break;
                 case 6: magnet(id, true); break;
                 case 7: openDetails(id); break;

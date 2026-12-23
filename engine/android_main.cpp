@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
     if (port > 0) s.port = port;
     // UPnP / NAT-PMP stay ON unless --no-upnp (the engine times them out by itself and runs them on their own threads); LSD is off unless --lsd
     s.dht = true; s.pex = true; s.utp = true; s.addPublicTrackers = true;
-    if (maxPeers > 0) s.maxPeersPerTorrent = maxPeers; if (maxGlobal > 0) s.maxPeersGlobal = maxGlobal; if (s.maxPeersGlobal > 600) s.maxPeersGlobal = 600; // select() watches at most 1024 descriptors
+    if (maxPeers > 0) s.maxPeersPerTorrent = maxPeers; if (maxGlobal > 0) s.maxPeersGlobal = maxGlobal; if (maxGlobal <= 0 && s.maxPeersGlobal > 600) s.maxPeersGlobal = 600; // phones: a modest default; the user can ask for more
     s.trayOnClose = false; s.preventSleep = false; s.motw = false; s.askOnAdd = false; s.notify = false;
     s.rpcEnabled = true; s.rpcPort = rpc; s.rpcLan = false; s.streamLan = false;
     eng::SetSettings(s);
