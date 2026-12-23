@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.7 (23 December 2026)
+- The Windows setup carries BITTI packed again, the way 2.1.5 did. Microsoft Defender's machine-learning check flagged the unpacked 2.1.6 setup (a false alarm, `Wacatac.B!ml`); the packed form it had passed. The download is about 3 MB again.
+- Every release is now shown to about 70 antivirus engines before it is published, and a build that Defender flags is held back automatically.
+- Same engine as 2.1.6 (super seeding, more than 1,024 connections).
+
 ## 2.1.6 (23 December 2026)
 **New**
 - Super seeding, for when you have the only full copy: everybody is given different pieces and has to share them. Off by default. In our test with slow uploaders the seed sent about a fifth less, and everybody finished a third later or more. It stops by itself once another full copy exists. Windows: right-click a torrent. Android: the torrent's menu.
