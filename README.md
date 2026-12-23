@@ -49,7 +49,7 @@ Some people download inside a web page (WebTorrent). Most desktop clients cannot
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.3/BITTI-Setup-2.1.3.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.4/BITTI-Setup-2.1.4.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
@@ -80,7 +80,7 @@ World's fastest? We will not say that, because nobody can.
 ## Build it yourself
 ```bash
 bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.3
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.4
 bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
 bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```

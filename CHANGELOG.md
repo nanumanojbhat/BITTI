@@ -1,7 +1,10 @@
 # Changelog
 
-## Next
-- Quitting no longer races with lookups that are still running. It could end in a crash after everything was already saved. Found by the new memory checks.
+## 2.1.4 (23 December 2026)
+- Quitting no longer races with lookups that are still running. It could crash on the way out, after everything was already saved. Found by the new memory checks
+- RSS dates with a nonsense time zone no longer upset the date
+- The "no data for" time stays right when the clock is set back
+- Android: "Open folder" ignores torrent names that are not a plain folder name
 
 ## 2.1.3 (23 December 2026)
 **Security**
