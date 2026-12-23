@@ -369,7 +369,8 @@ static void DrawSettings(float W, float H) {
         Toggle(x + hw + 24, y, hw, L"Local peer discovery", L"Fast transfers with PCs on your network", 11, S.lsd); y += 56;
         Toggle(x, y, hw, L"Metadata cache fallback", L"Fetch magnet file lists from a public cache", 13, S.metadataCache);
         Toggle(x + hw + 24, y, hw, L"NAT-PMP port mapping", L"For routers without UPnP", 14, S.natpmp); y += 56;
-        Toggle(x, y, w, L"IP blocklist", L"Never connect to address ranges in the list below", 12, S.ipFilter); y += 50;
+        Toggle(x, y, hw, L"IP blocklist", L"Never connect to the ranges listed below", 12, S.ipFilter);
+        Toggle(x + hw + 24, y, hw, L"Browser peers (WebTorrent)", L"Trade with people inside web browsers", 17, S.XBool("webrtc", true)); y += 50;
         Label(x, y, w, L"Blocklist file", eng::IpFilterCount() > 0 ? (std::to_wstring(eng::IpFilterCount()) + L" ranges loaded") : L""); y += 22;
         Field(1, RW(x, y, w - 104, 36)); Btn(RW(x + w - 96, y, 96, 36), L"Browse\x2026", 16); y += 54;
         D::Text(L"Windows Firewall", RW(x, y, w, 22), C::text, 14, 600);
@@ -460,7 +461,7 @@ static void DrawTrackers(float W, float H) {
 }
 
 static void DrawAbout(float W, float H) {
-    RectF c = Card(W, H, 520, 540, L"");
+    RectF c = Card(W, H, 520, 580, L"");
     float cx = (c.l + c.r) / 2, y = c.t + 34;
     D::Logo(RW(cx - 40, y, 80, 80)); y += 96;
     D::Text(APP_NAME_W, RW(c.l, y, c.w(), 34), C::text, 26, 700, D::CENTER); y += 34;
@@ -473,6 +474,7 @@ static void DrawAbout(float W, float H) {
     Toggle(c.l + 40, foot.t - 62, c.w() - 80, L"Check for updates once a day", L"Asks GitHub for the newest version number, nothing else", 16, eng::GetSettings().XBool("auto_update", true));
     Btn(RW(c.l + 24, foot.t + 14, 150, 36), L"Open data folder", 10, 3); Btn(RW(c.l + 182, foot.t + 14, 170, 36), L"Check for updates", 15);
     Btn(RW(c.r - 24 - 110, foot.t + 14, 110, 36), L"Close", 1);
+    Btn(RW(cx - 110, foot.t - 104, 220, 32), L"Open the BITTI page", 17, 3);
 }
 
 static void DrawShortcuts(float W, float H) {
@@ -849,7 +851,7 @@ void ModalClick(const Hit& h) {
             if (M.page == 0) { if (h.a == 1) S.askOnAdd = !S.askOnAdd; if (h.a == 2) S.startPaused = !S.startPaused; if (h.a == 3) S.notify = !S.notify; if (h.a == 4) S.trayOnClose = !S.trayOnClose; if (h.a == 5) S.preventSleep = !S.preventSleep; if (h.a == 6) S.motw = !S.motw; }
             if (M.page == 1 && h.a == 7) S.schedEnabled = !S.schedEnabled;
             if (M.page == 2) { if (h.a == 1) S.upnp = !S.upnp; if (h.a == 2) S.dht = !S.dht; if (h.a == 3) S.pex = !S.pex; if (h.a == 4) S.utp = !S.utp; }
-            if (M.page == 4) { if (h.a == 10) S.addPublicTrackers = !S.addPublicTrackers; if (h.a == 11) S.lsd = !S.lsd; if (h.a == 12) S.ipFilter = !S.ipFilter; if (h.a == 13) S.metadataCache = !S.metadataCache; if (h.a == 14) S.natpmp = !S.natpmp; }
+            if (M.page == 4) { if (h.a == 10) S.addPublicTrackers = !S.addPublicTrackers; if (h.a == 11) S.lsd = !S.lsd; if (h.a == 12) S.ipFilter = !S.ipFilter; if (h.a == 13) S.metadataCache = !S.metadataCache; if (h.a == 14) S.natpmp = !S.natpmp; if (h.a == 17) S.XSet("webrtc", S.XBool("webrtc", true) ? 0 : 1); }
             if (M.page == 5 && h.a == 20) S.dataLimitCountUp = !S.dataLimitCountUp;
         } else if (M.kind == M_RSS_RULES) { if (h.a == 1 && M.ruleSel >= 0 && M.ruleSel < (int)M.rules.size()) M.rules[M.ruleSel].enabled = !M.rules[M.ruleSel].enabled; }
         else M.tog[h.a] = !M.tog[h.a];
@@ -907,6 +909,7 @@ void ModalClick(const Hit& h) {
             else if (M.kind == M_SETTINGS) { std::wstring f = PickFolder(EditText(2)); if (!f.empty()) SetEdit(2, f); }
         }
         if (M.kind == M_ABOUT && h.a == 15) { UpdateCheckNow(); return; }
+        if (M.kind == M_ABOUT && h.a == 17) { ShellExecuteW(nullptr, L"open", APP_PAGE_W, nullptr, nullptr, SW_SHOWNORMAL); return; }
         if (M.kind == M_ABOUT && h.a == 16) { Settings s = eng::GetSettings(); s.XSet("auto_update", s.XBool("auto_update", true) ? 0 : 1); eng::SetSettings(s); return; }
         if (h.a == 12) SetDefaultApp();
         if (h.a == 17 && M.kind == M_SETTINGS) { Life_RegisterFileTypes(); Life_OpenDefaultAppsSettings(); }

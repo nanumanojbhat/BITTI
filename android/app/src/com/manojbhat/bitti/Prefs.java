@@ -116,6 +116,8 @@ final class Prefs {
     static void setLsd(Context c, boolean v) { p(c).edit().putBoolean("lsd", v).apply(); BittiService.applyAsync(c); }
     static boolean upnp(Context c) { return p(c).getBoolean("upnp", true); }
     static void setUpnp(Context c, boolean v) { p(c).edit().putBoolean("upnp", v).apply(); BittiService.applyAsync(c); }
+    static boolean webrtc(Context c) { return p(c).getBoolean("webrtc", true); }
+    static void setWebrtc(Context c, boolean v) { p(c).edit().putBoolean("webrtc", v).apply(); BittiService.applyAsync(c); }
     static boolean natpmp(Context c) { return p(c).getBoolean("natpmp", true); }
     static void setNatpmp(Context c, boolean v) { p(c).edit().putBoolean("natpmp", v).apply(); BittiService.applyAsync(c); }
 

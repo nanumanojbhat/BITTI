@@ -21,7 +21,7 @@ class Daemon:
         cmd = (self.runner.split() if self.runner else []) + [self.binary, "--data", self.data, "--save", self.save,
                "--rpc", str(self.port), "--port", str(self.port + 1), "--dns", "127.0.0.1:5353", "--no-upnp"]
         env = dict(os.environ, GLIBC_TUNABLES="glibc.pthread.rseq=0")
-        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=open(os.environ["BITTI_TEST_LOG"], "a") if os.environ.get("BITTI_TEST_LOG") else subprocess.DEVNULL, env=env)
         key = os.path.join(self.data, "rpc.key")
         for _ in range(100):
             if os.path.exists(key) and open(key).read().strip():

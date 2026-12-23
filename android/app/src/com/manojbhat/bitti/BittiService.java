@@ -514,7 +514,7 @@ public class BittiService extends Service {
         // SOURCES_PLAN WP1: peer discovery switches. Port mapping is off on mobile data and re-sent when the network changes
         // (onNetworkEvent -> applyAsync). The engine ignores keys it does not know, so the newer ones are safe to send on an older engine.
         boolean mobile = onMobileOnly(c);
-        s.put("lsd", Prefs.lsd(c)).put("upnp", Prefs.upnp(c) && !mobile).put("natpmp", Prefs.natpmp(c) && !mobile);
+        s.put("webrtc", Prefs.webrtc(c)); s.put("lsd", Prefs.lsd(c)).put("upnp", Prefs.upnp(c) && !mobile).put("natpmp", Prefs.natpmp(c) && !mobile);
         s.put("metadataCache", Prefs.metadataCache(c));                         // UNVERIFIED: the engine key is added by the engine package
         if (Prefs.maxPeers(c) > 0) s.put("maxPeersPerTorrent", Prefs.maxPeers(c));
         if (Prefs.maxPeersGlobal(c) > 0) s.put("maxPeersGlobal", Prefs.maxPeersGlobal(c));

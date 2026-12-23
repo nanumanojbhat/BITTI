@@ -241,9 +241,9 @@ static void ConnectPeer(Torrent* t, const Addr& a, bool encrypt, bool viaUtp);
 static void AddTrackerUrl(Torrent* t, const std::string& u) {
     std::string url = u; while (!url.empty() && (url.back() == ' ' || url.back() == '\r' || url.back() == '\n')) url.pop_back();
     while (!url.empty() && url[0] == ' ') url.erase(0, 1);
-    if (url.compare(0, 7, "http://") && url.compare(0, 8, "https://") && url.compare(0, 6, "udp://")) return;
+    if (url.compare(0, 7, "http://") && url.compare(0, 8, "https://") && url.compare(0, 6, "udp://") && !IsWsUrl(url)) return;
     for (auto& tr : t->trackers) if (tr.url == url) return;
-    Tracker tr; tr.url = url; t->trackers.push_back(tr);
+    Tracker tr; tr.url = url; tr.ws = IsWsUrl(url); t->trackers.push_back(tr);
 }
 
 // ============================================================== storage
@@ -845,7 +845,7 @@ static void OnPex(Peer* p, const bytes& payload) {
 static void SendPex(Torrent* t, Peer* p) {
     std::map<Addr, uint8_t> now; // address -> BEP 11 flags: 0x01 prefers encryption, 0x02 seed, 0x04 uTP, 0x10 we connected to it (reachable)
     for (auto q : t->peers) {
-        if (q == p || !q->handshook || q->dead) continue;
+        if (q == p || !q->handshook || q->dead || q->rtc) continue; // a WebRTC address cannot be dialled
         Addr a = q->addr; if (q->incoming) { if (!q->listenPort) continue; a.port = q->listenPort; }
         uint8_t f = 0; if (q->encrypted) f |= 0x01; if (q->seed) f |= 0x02; if (q->utp) f |= 0x04; if (!q->incoming) f |= 0x10;
         now[a] = f;
@@ -1192,6 +1192,14 @@ static void ConnectPeer(Torrent* t, const Addr& a, bool encrypt, bool viaUtp) {
     { auto ci = t->cands.find(a); if (ci != t->cands.end() && !ci->second.altIh.empty()) p->hsIh = ci->second.altIh; }
     p->mseTried = encrypt; p->px = viaProxy ? -1 : 0; // -1: TCP to the proxy in progress
     t->peers.push_back(p);
+}
+
+static bool IsActiveState(TState s);
+bool RtcAttachPeer(Torrent* t, SOCKET s, const Addr& a) {
+    if (!IsActiveState(t->state) || (int)t->peers.size() >= g_set.maxPeersPerTorrent + 10 || TotalPeers() >= g_set.maxPeersGlobal || IpBlocked(a) || NetBlocked()) return false;
+    Peer* p = new Peer; p->s = s; p->addr = a; p->t = t; p->rtc = true; p->encrypted = true; // DTLS underneath, so no MSE on top
+    p->started = p->lastRecv = p->lastSend = p->connectedAt = NowMs(); if (t->hasMeta) p->bits.assign(t->numPieces, false);
+    t->peers.push_back(p); SendHandshake(p); return true;
 }
 
 // cap: most new connections this call may start (ConnectRound gives every active torrent a small guaranteed share before anyone takes the rest)
@@ -1636,6 +1644,7 @@ static void FindMore(Torrent* t, bool resetCands) {
     u64 now = NowMs();
     for (auto& tr : t->trackers) {
         if (tr.busy) continue;
+        if (tr.ws) { tr.next = 0; continue; }
         if (!tr.lastOk || now - tr.lastOk >= (u64)std::max(tr.minInterval, 30) * 1000) tr.next = now;
     }
     t->lastDht = 0; t->lastLsd = 0;
@@ -1793,7 +1802,7 @@ static void Tick(double secs) {
         bool starving = live < 10 && !IsComplete(t);
         std::vector<std::pair<double, size_t>> due;
         for (size_t i = 0; i < t->trackers.size(); i++) {
-            Tracker& tr = t->trackers[i];
+            Tracker& tr = t->trackers[i]; if (tr.ws) continue;
             // few peers: re-announce early, but never sooner than the tracker's min interval (and at least 2 minutes)
             if (starving && !tr.busy && tr.working && tr.lastOk && now < tr.next && now - tr.lastOk > (u64)std::max(tr.minInterval, 120) * 1000) tr.next = now;
             if (tr.busy || now < tr.next) continue;
@@ -2149,7 +2158,7 @@ static DWORD WINAPI EngineThread(LPVOID) {
             u64 now = NowMs();
             if (now - lastTick >= 1000) { double secs = (now - lastTick) / 1000.0; lastTick = now; Tick(secs); }
             if (now - lastConnect >= 250) { lastConnect = now; ConnectRound(); }
-            { static u64 lastAuto = 0; if (now - lastAuto >= 1000) { lastAuto = now; AutoTick(now); } }
+            { static u64 lastAuto = 0; if (now - lastAuto >= 1000) { lastAuto = now; AutoTick(now); RtcTick(now); } RtcPump(); }
             if (now - lastWatch >= 5000) { lastWatch = now; WatchFolder(); }
             Sweep();
         }
@@ -2354,7 +2363,7 @@ void eng::Stop() {
     eng::RpcStop(); eng::IrcStop();
     { Lock l; DbgCheck("stop0"); AcctFlush(true); }
     g_running = false;
-    WaitForSingleObject(g_thread, 5000);
+    WaitForSingleObject(g_thread, 5000); RtcStop();
     { Lock l; AutoShutdown(); }
     { Lock l; DbgCheck("stop1"); }
     { Lock l; for (auto t : g_torrents) { t->checkCancel = true; t->moveCancel = true; } }
@@ -2365,7 +2374,7 @@ void eng::Stop() {
     {
         Lock l;
         for (auto t : g_torrents) {
-            for (size_t i = 0; i < t->trackers.size(); i++) if (t->trackers[i].startedSent && IsActiveState(t->state)) StartAnnounce(t, (int)i, "stopped");
+            for (size_t i = 0; i < t->trackers.size(); i++) if (!t->trackers[i].ws && t->trackers[i].startedSent && IsActiveState(t->state)) StartAnnounce(t, (int)i, "stopped");
             FlushPartials(t);
             { int rb = 0; for (auto& kv : t->parts) rb += kv.second.recv; DBG("pre-stop parts=%d recvblocks=%d have=%d writing=%d down=%lld", (int)t->parts.size(), rb, t->haveCnt, t->writingCnt, (long long)t->downloaded); }
         }
@@ -2577,7 +2586,7 @@ void eng::SetSequential(int id, bool on) { Lock l; if (Torrent* t = FindTorrent(
 void eng::SetTorrentLimits(int id, int d, int u) { Lock l; if (Torrent* t = FindTorrent(id)) { t->dlLimit = std::max(0, d); t->ulLimit = std::max(0, u); } }
 void eng::SetCategory(int id, const std::wstring& c) { Lock l; if (Torrent* t = FindTorrent(id)) { t->category = c; SaveResume(t); } }
 void eng::AddTrackers(int id, const std::vector<std::string>& urls) { Lock l; if (Torrent* t = FindTorrent(id)) { for (auto& u : urls) AddTrackerUrl(t, u); SaveResume(t); } }
-static bool ValidTrackerUrl(const std::string& u) { if (u.size() < 9 || u.size() > 300) return false; if (u.find_first_of(" \t\r\n") != std::string::npos) return false; return !u.compare(0, 7, "http://") || !u.compare(0, 8, "https://") || !u.compare(0, 6, "udp://"); }
+static bool ValidTrackerUrl(const std::string& u) { if (u.size() < 9 || u.size() > 300) return false; if (u.find_first_of(" \t\r\n") != std::string::npos) return false; return !u.compare(0, 7, "http://") || !u.compare(0, 8, "https://") || !u.compare(0, 6, "udp://") || IsWsUrl(u); }
 int eng::AddTrackersEx(int id, const std::vector<std::string>& urls, std::vector<std::string>& rejected, bool& isPrivate) {
     Lock l; Torrent* t = FindTorrent(id); isPrivate = false; if (!t) return -1;
     if (t->isPrivate) { isPrivate = true; for (auto& u : urls) rejected.push_back(u); return 0; } // BEP 27: a private torrent only ever talks to its own trackers
@@ -2587,7 +2596,7 @@ int eng::AddTrackersEx(int id, const std::vector<std::string>& urls, std::vector
         if (!ValidTrackerUrl(u)) { rejected.push_back(u); continue; }
         bool have = false; for (auto& tr : t->trackers) if (tr.url == u) { have = true; if (tr.isDefault) { tr.isDefault = false; tr.manual = true; n++; } } // a built-in entry the user adds by hand becomes the user's own (never skipped, kept in the resume data)
         if (have) continue;
-        Tracker tr; tr.url = u; tr.manual = true; tr.next = 0; t->trackers.push_back(tr); n++;
+        Tracker tr; tr.url = u; tr.ws = IsWsUrl(u); tr.manual = true; tr.next = 0; t->trackers.push_back(tr); n++;
     }
     if (n) SaveResume(t);
     return n;
@@ -2702,7 +2711,7 @@ void eng::GetPeers(int id, std::vector<PeerSnap>& out) {
         if (!p->peerChoking && p->amInterested) f += L"D"; else if (p->amInterested) f += L"d";
         if (!p->amChoking && p->peerInterested) f += L"U"; else if (p->peerInterested) f += L"u";
         if (p->incoming) f += L"I"; if (p->snubbed) f += L"S"; if (p->extPex) f += L"X"; if (p->encrypted) f += L"E"; if (p->fastExt) f += L"F";
-        if (p->utp) f += L"P"; s.flags = f; s.transport = p->utp ? L"\x00B5TP" : L"TCP"; s.encrypted = p->encrypted; out.push_back(s);
+        if (p->utp) f += L"P"; s.flags = f; s.transport = p->rtc ? L"WebRTC" : p->utp ? L"\x00B5TP" : L"TCP"; s.encrypted = p->encrypted; out.push_back(s);
     }
     std::sort(out.begin(), out.end(), [](const PeerSnap& a, const PeerSnap& b) { return a.dl + a.ul > b.dl + b.ul; });
 }

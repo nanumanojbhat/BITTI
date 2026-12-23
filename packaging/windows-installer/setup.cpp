@@ -283,7 +283,7 @@ static bool DoInstall(std::wstring& err) {
     else RemoveLnkIfOurs(dk, exe);
     Step(0.80f, L"Registering BITTI with Windows\x2026");
     const std::wstring K = LIFE_UNINSTALL_KEY; HKEY H = HKEY_CURRENT_USER;
-    RegSetStr(H, K, L"DisplayName", LIFE_APP_NAME); RegSetStr(H, K, L"DisplayVersion", kVersion); RegSetStr(H, K, L"Publisher", LIFE_PUBLISHER);
+    RegSetStr(H, K, L"DisplayName", LIFE_APP_NAME); RegSetStr(H, K, L"DisplayVersion", kVersion); RegSetStr(H, K, L"Publisher", LIFE_PUBLISHER); RegSetStr(H, K, L"URLInfoAbout", L"https://nanumanojbhat.github.io/BITTI/"); RegSetStr(H, K, L"HelpLink", L"https://github.com/nanumanojbhat/BITTI/issues"); RegSetStr(H, K, L"URLUpdateInfo", L"https://github.com/nanumanojbhat/BITTI/releases/latest");
     RegSetStr(H, K, L"DisplayIcon", exe + L",0"); RegSetStr(H, K, L"InstallLocation", dir);
     RegSetStr(H, K, L"UninstallString", L"\"" + un + L"\" /uninstall"); RegSetStr(H, K, L"QuietUninstallString", L"\"" + un + L"\" /uninstall /S");
     RegSetStr(H, K, L"Comments", L"Crafted by Manoj Bhat");

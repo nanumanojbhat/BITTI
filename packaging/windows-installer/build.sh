@@ -41,7 +41,7 @@ BEGIN
       VALUE "ProductName",      "BITTI"
       VALUE "ProductVersion",   "$VER"
       VALUE "OriginalFilename", "BITTI-Setup.exe"
-      VALUE "Comments",         "Crafted by Manoj Bhat"
+      VALUE "Comments",         "Crafted by Manoj Bhat. https://nanumanojbhat.github.io/BITTI/"
     END
   END
   BLOCK "VarFileInfo"

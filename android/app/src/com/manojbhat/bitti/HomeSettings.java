@@ -31,7 +31,8 @@ final class HomeSettings {
         ST_APPEARANCE = 10, ST_NOTIFY = 11, ST_BACKUP = 12;
     /** "What's new" text for About. Edit when a release ships. */
     private static final String WHATS_NEW =
-        "Can it finish? Every download shows which pieces nobody connected has.\n"
+        "New in 2.1: BITTI talks to WebTorrent, so people inside web browsers can join your swarm.\n\n"
+        + "Can it finish? Every download shows which pieces nobody connected has.\n"
         + "Why not faster? Measured reasons, in words.\n"
         + "Piece parcels: get missing pieces from a friend as a small file.\n"
         + "Swarm diary, last copy warning and fake file stop.\n"
@@ -40,7 +41,7 @@ final class HomeSettings {
         + "Updates: BITTI looks for a new version once a day.";
     /** Third-party code the engine links. Only entries verified in the build scripts belong here. */
     private static final String LICENCES =
-        "BITTI\nPick any one of ten open-source licences. The list is at github.com/nanumanojbhat/BITTI.\n\nMbed TLS 3.6\nHTTPS connections made by the engine. Apache-2.0 or GPL-2.0-or-later, at your choice.\n\nGNU C library\nRuntime of the engine. LGPL-2.1-or-later.\n\nGNU libstdc++\nRuntime of the engine. GPL-3.0-or-later with the GCC Runtime Library Exception.";
+        "BITTI\nPick any one of ten open-source licences. The list is at github.com/nanumanojbhat/BITTI.\n\nMbed TLS 3.6\nHTTPS connections made by the engine. Apache-2.0 or GPL-2.0-or-later, at your choice.\n\nlibdatachannel, libjuice, usrsctp, plog, nlohmann json\nWebRTC for browser peers. MPL-2.0, MPL-2.0, BSD-3-Clause, MIT, MIT.\n\nGNU C library\nRuntime of the engine. LGPL-2.1-or-later.\n\nGNU libstdc++\nRuntime of the engine. GPL-3.0-or-later with the GCC Runtime Library Exception.";
 
     private final MainActivity a;
     private final Context c;
@@ -225,6 +226,7 @@ final class HomeSettings {
         subBody.addView(group(
             switchRow("Fetch magnet info from a public cache", "When peers are slow. Sends the info hash to a third-party cache; the data is verified before use.", Prefs.metadataCache(c), new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setMetadataCache(c, on); } }),
+            switchRow("Browser peers (WebTorrent)", "Trade pieces with people who download inside a web browser. Off by itself while a proxy is on.", Prefs.webrtc(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setWebrtc(c, on); } }),
             switchRow("UPnP port mapping", "Lets peers reach you on Wi-Fi. Off on mobile data.", Prefs.upnp(c), new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setUpnp(c, on); BittiService.applyAsync(c); } }),
             switchRow("NAT-PMP port mapping", "Same, for routers that use NAT-PMP.", Prefs.natpmp(c), new CompoundButton.OnCheckedChangeListener() {
@@ -421,7 +423,8 @@ final class HomeSettings {
         String ver = versionName(c); long code = versionCode(c);
         long installed = 0; try { installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime; } catch (Throwable ignored) { }
         subBody.addView(section("BITTI"));
-        subBody.addView(group(row("BITTI for Android", "Version " + ver + (code > 0 ? " (build " + code + ")" : ""), null, null), row("Crafted by", null, Ui.tv(c, "Manoj Bhat", 14, MainActivity.TXT, true), null)));
+        subBody.addView(group(row("BITTI for Android", "Version " + ver + (code > 0 ? " (build " + code + ")" : ""), null, null), row("Crafted by", null, Ui.tv(c, "Manoj Bhat", 14, MainActivity.TXT, true), null),
+            row("BITTI page", "nanumanojbhat.github.io/BITTI", null, new View.OnClickListener() { public void onClick(View v) { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://nanumanojbhat.github.io/BITTI/"))); } catch (Throwable t) { a.snack("No browser found"); } } })));
         subBody.addView(section("This device"));
         TextView vEng = val(); vEng.setText(engineVersion());
         TextView vInst = val(); vInst.setText(dateOf(installed));

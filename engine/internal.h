@@ -89,7 +89,7 @@ struct MseState {
 };
 
 struct Peer {
-    SOCKET s = INVALID_SOCKET; Addr addr; Torrent* t = nullptr; UtpConn* utp = nullptr; // utp != null: transport is µTP (s stays INVALID_SOCKET)
+    SOCKET s = INVALID_SOCKET; Addr addr; Torrent* t = nullptr; UtpConn* utp = nullptr; bool rtc = false; /* WebRTC data channel, bridged through a local socket pair (engine_rtc.cpp) */ // utp != null: transport is µTP (s stays INVALID_SOCKET)
     ~Peer() { if (utp) UtpRelease(utp); }
     bool incoming = false, connecting = false, handshook = false, gotHs = false, sentHs = false;
     bool amChoking = true, amInterested = false, peerChoking = true, peerInterested = false;
@@ -141,6 +141,7 @@ struct Tracker {
     int minInterval = 0; u64 lastOk = 0; bool isDefault = false;
     bool force = false;   // manual reannounce: ignore the global health table once
     bool tail = false;    // unverified long-tail public tracker: lowest announce priority until it answers
+    bool ws = false;      // ws:// or wss:// tracker of the WebTorrent swarm: driven by engine_rtc.cpp, never by the announce workers
     bool manual = false;  // added by the user (addTrackers) - kept in the resume data like torrent trackers
 };
 
@@ -411,6 +412,10 @@ void NoteHashFailure(Torrent* t, int piece, const std::set<uint32_t>& contributo
 int BwSchedApply(bool download, int curKiB);                       // bandwidth schedule: lowers curKiB (0 = unlimited) while the window is active
 bool SeedTimeExceeded(const Torrent* t);
 std::string NoPeersReason(Torrent* t, std::wstring* text);         // engine_extra.cpp
+void RtcTick(u64 now); void RtcPump(); void RtcStop(); bool RtcAvailable(); const std::vector<std::string>& RtcDefaultTrackers(); // engine_rtc.cpp: WebTorrent (browser) peers
+bool RtcAttachPeer(Torrent* t, SOCKET s, const Addr& a);        // engine_core.cpp: hand an open data channel over as a connected peer
+bool WsMessageFields(const std::string& json, std::map<std::string, std::string>& out); // engine_rpc.cpp
+static inline bool IsWsUrl(const std::string& u) { return !u.compare(0, 6, "wss://") || !u.compare(0, 5, "ws://"); }
 void ReliabilityTick(u64 now);                                     // once per second from AutoTick (g_cs held)
 void ReliabilityOnComplete(Torrent* t);
 void CoreFindMore(Torrent* t, bool resetCands); void CoreKillPeer(Peer* p, bool fail); bool CoreIncomingSeen(); void CoreNetworkChanged(); // engine_core.cpp bridges (engine thread / g_cs held)

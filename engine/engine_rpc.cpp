@@ -155,6 +155,13 @@ static bool AddUri(const std::string& uri, const std::wstring& save, bool paused
 // ---- update check: fetch a JSON manifest {"version":"1.2.0","notes":"","windows":{"url","sha256"},"android":{"url","sha256"}} and compare with the caller's version
 static std::vector<int> VerParts(const std::string& v) { std::vector<int> r; int cur = 0; bool any = false; for (char c : v) { if (c >= '0' && c <= '9') { cur = cur * 10 + (c - '0'); any = true; } else if (c == '.') { r.push_back(cur); cur = 0; any = false; } else break; } if (any) r.push_back(cur); while (r.size() < 3) r.push_back(0); return r; }
 static bool VerNewer(const std::string& a, const std::string& b) { auto x = VerParts(a), y = VerParts(b); return x > y; }
+bool WsMessageFields(const std::string& json, std::map<std::string, std::string>& out) { // the few fields a WebTorrent tracker message can hold
+    J r; if (json.size() > 1 << 20 || !ParseJson(json, r) || r.t != J::OBJ) return false;
+    for (const char* k : { "action", "info_hash", "peer_id", "offer_id", "failure reason" }) out[k] = r.str(k);
+    for (const char* k : { "complete", "incomplete", "interval" }) if (r.get(k)) out[k] = std::to_string((long long)r.num(k));
+    for (const char* k : { "offer", "answer" }) if (const J* o = r.get(k)) if (o->t == J::OBJ) out[k] = o->str("sdp");
+    return true;
+}
 bool ParseUpdate(const std::string& json, const char* plat, const std::string& cur, UpdateInfo& u, std::string& err) {
     u = UpdateInfo(); J root; if (!ParseJson(json, root) || root.t != J::OBJ) { err = "update manifest is not valid JSON"; return false; }
     std::string ver = root.str("version"); const J* pl = root.get(plat);
@@ -381,7 +388,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
         Settings st = eng::GetSettings(); J o = J::Obj(); o.set("downloadDir", J::Str(ToUtf8(st.downloadDir))).set("dlLimit", J::Num(st.dlLimit)).set("ulLimit", J::Num(st.ulLimit)).set("maxActiveDownloads", J::Num(st.maxActiveDownloads))
             .set("seedRatio", J::Num(st.seedRatio)).set("dht", J::Bool(st.dht)).set("pex", J::Bool(st.pex)).set("utp", J::Bool(st.utp)).set("encryption", J::Num(st.encryption)).set("port", J::Num(st.port)).set("maxPeersPerTorrent", J::Num(st.maxPeersPerTorrent));
         // speed / discovery knobs (defaults are the best-speed values for a phone)
-        o.set("maxPeersGlobal", J::Num(st.maxPeersGlobal)).set("uploadSlots", J::Num(st.uploadSlots)).set("upnp", J::Bool(st.upnp)).set("natpmp", J::Bool(st.natpmp)).set("lsd", J::Bool(st.lsd)).set("addPublicTrackers", J::Bool(st.addPublicTrackers))
+        o.set("maxPeersGlobal", J::Num(st.maxPeersGlobal)).set("uploadSlots", J::Num(st.uploadSlots)).set("upnp", J::Bool(st.upnp)).set("natpmp", J::Bool(st.natpmp)).set("webrtc", J::Bool(RtcAvailable() && st.XBool("webrtc", true))).set("lsd", J::Bool(st.lsd)).set("addPublicTrackers", J::Bool(st.addPublicTrackers))
          .set("connRate", J::Num(st.XInt("connRate", 40))).set("connTimeoutMs", J::Num(st.XInt("connTimeoutMs", 6000))).set("maxHalfOpen", J::Num(st.XInt("maxHalfOpen", 120))).set("sockBufKiB", J::Num(st.XInt("sockBufKiB", 0))).set("statLog", J::Bool(st.XInt("statLog", 1) != 0));
         o.set("metadataCache", J::Bool(st.metadataCache)).set("extraTrackers", J::Str(ToUtf8(st.XStr("extraTrackers")))).set("ipv6Trackers", J::Bool(st.XInt("trk6", 1) != 0)).set("dhtIpv6", J::Bool(st.XInt("dht6", 1) != 0)).set("dhtBep42", J::Bool(st.XInt("dhtBep42", 1) != 0))
          .set("utpMtu4", J::Num(st.XInt("utpMtu4", 1400))).set("utpMtu6", J::Num(st.XInt("utpMtu6", 1200))).set("mseTimeoutMs", J::Num(st.XInt("mseTimeoutMs", 5000))).set("handshakeTimeoutMs", J::Num(st.XInt("hsTimeoutMs", 8000)))
@@ -398,7 +405,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
         auto clampI = [&](const char* k, int lo, int hi) { return (int)std::min<double>(hi, std::max<double>(lo, p.num(k))); };
         if (p.get("maxPeersPerTorrent")) st.maxPeersPerTorrent = clampI("maxPeersPerTorrent", 5, 400); if (p.get("maxPeersGlobal")) st.maxPeersGlobal = clampI("maxPeersGlobal", 20, 900);
         if (p.get("uploadSlots")) st.uploadSlots = clampI("uploadSlots", 1, 50);
-        if (p.get("upnp")) st.upnp = p.boolean("upnp"); if (p.get("natpmp")) st.natpmp = p.boolean("natpmp"); if (p.get("lsd")) st.lsd = p.boolean("lsd"); if (p.get("addPublicTrackers")) st.addPublicTrackers = p.boolean("addPublicTrackers");
+        if (p.get("upnp")) st.upnp = p.boolean("upnp"); if (p.get("natpmp")) st.natpmp = p.boolean("natpmp"); if (p.get("webrtc")) st.XSet("webrtc", p.boolean("webrtc") ? 1 : 0); if (p.get("lsd")) st.lsd = p.boolean("lsd"); if (p.get("addPublicTrackers")) st.addPublicTrackers = p.boolean("addPublicTrackers");
         if (p.get("connRate")) st.XSet("connRate", clampI("connRate", 5, 300)); if (p.get("connTimeoutMs")) st.XSet("connTimeoutMs", clampI("connTimeoutMs", 2000, 30000)); if (p.get("maxHalfOpen")) st.XSet("maxHalfOpen", clampI("maxHalfOpen", 10, 400));
         if (p.get("sockBufKiB")) st.XSet("sockBufKiB", clampI("sockBufKiB", 0, 8192)); if (p.get("statLog")) st.XSet("statLog", p.boolean("statLog") ? 1 : 0);
         if (p.get("metadataCache")) st.metadataCache = p.boolean("metadataCache");
@@ -621,6 +628,7 @@ static const char* EXT_MANIFEST = R"JSON({
   "manifest_version": 3,
   "name": "BITTI Download Interceptor",
   "version": "1.0",
+  "homepage_url": "https://nanumanojbhat.github.io/BITTI/",
   "description": "Sends .torrent files and magnet links to BITTI instead of downloading them in the browser.",
   "permissions": ["downloads", "storage", "contextMenus", "notifications"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
