@@ -194,7 +194,7 @@ public class DetailsActivity extends Activity implements DetHost {
         String sp = t.optString("savePath", ""), nm = t.optString("name", "");
         if (sp.length() == 0) { snack("Save folder unknown", true); return; }
         String target = sp;
-        try { File f = new File(sp, nm); if (nm.length() > 0 && f.isDirectory()) target = f.getPath(); } catch (Throwable ignored) { }
+        try { if (nm.length() > 0 && nm.indexOf('/') < 0 && !nm.equals("..")) { File f = new File(sp, nm); if (f.isDirectory()) target = f.getPath(); } } catch (Throwable ignored) { }
         openFolderAt(target);
     }
     private void openFolderAt(String target) {

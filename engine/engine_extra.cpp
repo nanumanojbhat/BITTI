@@ -592,7 +592,7 @@ bool eng::GetDiagnostics(int id, DiagnosticsSnap& o) {
     for (auto t : ts) {
         o.peersFound += (int)t->cands.size(); o.connTry += t->connTry; o.connOk += t->connOk; for (int i = 0; i < 8; i++) o.connFail[i] += t->cf[i];
         o.hashFailures += t->hashFailTotal; o.badPeerCount += (int)t->badStrikes.size(); o.stallRecoveries += t->wdCount; o.completedBytes += t->hasMeta ? [&] { int64_t n = 0; for (int i = 0; i < t->numPieces; i++) if (t->have[i]) n += (i == t->numPieces - 1 ? t->total - (int64_t)i * t->pieceLen : t->pieceLen); return n; }() : 0; o.totalBytes += t->total;
-        if (t->wdSince && now - t->wdSince > 0) o.stalledForSec = std::max<int64_t>(o.stalledForSec, (int64_t)((now - t->wdSince) / 1000));
+        if (t->wdSince && now > t->wdSince) o.stalledForSec = std::max<int64_t>(o.stalledForSec, (int64_t)((now - t->wdSince) / 1000));
         for (auto p : t->peers) {
             if (p->dead) continue; if (p->connecting) { o.connecting++; continue; } if (!p->handshook) continue;
             o.peersConnected++; if (p->seed) o.seedsConnected++; if (!p->peerChoking) o.peersUnchoked++; o.requestsInFlight += (int)p->out.size();

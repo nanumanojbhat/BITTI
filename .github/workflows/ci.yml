@@ -87,9 +87,11 @@ jobs:
           export ANDROID_JAR=$J BUILD_TOOLS=$T; echo "ANDROID_JAR=$J" >> "$GITHUB_ENV"; bash android/app/build.sh
           printf '#!/bin/sh\nexec qemu-aarch64 %s/build/android/libbitti.so "$@"\n' "$PWD" > /tmp/phone && chmod +x /tmp/phone
       - run: python3 tests/engine/test_daemon.py /tmp/phone
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('tests/android/pom.xml') }}" }
       - name: Screens
         run: |
-          mvn -q -B -f tests/android/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=/tmp/cp.txt
+          for w in 0 30 90; do sleep $w; mvn -q -B -f tests/android/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=/tmp/cp.txt && break; done   # Maven Central sometimes says: too many requests
           python3 tests/android/phone.py /tmp/phone 22900 > /tmp/phone.key & 
           for _ in $(seq 60); do [ -s /tmp/phone.key ] && break; sleep 1; done
           BITTI_RPC_PORT=22900 BITTI_RPC_KEY=$(cat /tmp/phone.key) ROBO_CP=/tmp/cp.txt BITTI_SHOTS=/tmp/shots bash tests/android/run.sh

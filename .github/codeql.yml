@@ -1,0 +1,6 @@
+name: BITTI
+query-filters:
+  # RC4 and SHA-1 are what the BitTorrent protocol itself uses for obfuscation and piece checks. Nothing secret depends on them; updates use SHA-256 and signatures.
+  - exclude: { id: cpp/weak-cryptographic-algorithm }
+  # Speeds and sizes rounded for display. Java clamps such casts.
+  - exclude: { id: java/tainted-numeric-cast }

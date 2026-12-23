@@ -103,7 +103,7 @@ static bool HttpGet(const std::wstring& url, bytes& out, std::wstring& err, size
                 }
                 if (tooBig) err = L"The response is too large";
                 else if (code >= 200 && code < 300) ok = true;
-                else { wchar_t m[64]; swprintf(m, 64, L"The server answered HTTP %lu", code); err = m; }
+                else { wchar_t m[64]; swprintf(m, 64, L"The server answered HTTP %u", (unsigned)code); err = m; }
             } else err = L"Could not reach the server";
             WinHttpCloseHandle(r);
         }
@@ -227,7 +227,7 @@ static int64_t ParseDate(const std::wstring& in) {
         if (z != std::wstring::npos && s[z] != L'Z') {
             const wchar_t* q = s.c_str() + z + 1; int oh = 0, om = 0;
             if (iswdigit(q[0]) && iswdigit(q[1])) { oh = (q[0] - L'0') * 10 + (q[1] - L'0'); const wchar_t* r = q + 2; if (*r == L':') r++; if (iswdigit(r[0]) && iswdigit(r[1])) om = (r[0] - L'0') * 10 + (r[1] - L'0'); }
-            off = (oh * 3600 + om * 60) * (s[z] == L'-' ? -1 : 1);
+            off = ((int64_t)oh * 3600 + om * 60) * (s[z] == L'-' ? -1 : 1);
         }
     } else { // RFC 822: [Wkd,] DD Mon YYYY HH:MM[:SS] ZONE
         std::vector<std::wstring> tok; std::wstring cur;
@@ -242,7 +242,7 @@ static int64_t ParseDate(const std::wstring& in) {
         if (i + 3 < tok.size()) { const std::wstring& t = tok[i + 3]; h = _wtoi(t.c_str()); size_t c1 = t.find(L':'); if (c1 != std::wstring::npos) { mi = _wtoi(t.c_str() + c1 + 1); size_t c2 = t.find(L':', c1 + 1); if (c2 != std::wstring::npos) se = _wtoi(t.c_str() + c2 + 1); } }
         if (i + 4 < tok.size()) {
             std::wstring z = tok[i + 4];
-            if ((z[0] == L'+' || z[0] == L'-') && z.size() >= 5) { int v = _wtoi(z.c_str() + 1); off = ((v / 100) * 3600 + (v % 100) * 60) * (z[0] == L'-' ? -1 : 1); }
+            if ((z[0] == L'+' || z[0] == L'-') && z.size() >= 5) { int64_t v = _wtoi(z.c_str() + 1); if (v < 0 || v > 1459) v = 0; off = ((v / 100) * 3600 + (v % 100) * 60) * (z[0] == L'-' ? -1 : 1); }
             else { static const struct { const wchar_t* n; int h; } zs[] = { {L"EST", -5}, {L"EDT", -4}, {L"CST", -6}, {L"CDT", -5}, {L"MST", -7}, {L"MDT", -6}, {L"PST", -8}, {L"PDT", -7} };
                 for (auto& zz : zs) if (_wcsicmp(z.c_str(), zz.n) == 0) off = zz.h * 3600; }
         }
