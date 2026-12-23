@@ -75,7 +75,7 @@ World's fastest? We will not say that, because nobody can.
 - Browser peers need WebRTC, and WebRTC would talk around a proxy, so it is off while you use one.
 - The Android VPN lock ties BITTI's connections to your VPN. It guards BITTI, not your phone: for that, use Android's own "Block connections without VPN".
 - With a VPN adapter chosen on Windows, name lookups still go through Windows itself.
-- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you, and Offline mode switches it all off.
+- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you, and Offline mode switches it all off. The full list of connections: [PRIVACY.md](PRIVACY.md).
 
 ## Build it yourself
 ```bash
@@ -89,6 +89,17 @@ bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/bui
 ## Licence
 Ten of them. Pick one: MIT, Apache-2.0, BSD-3-Clause, MPL-2.0, GPL-3.0-or-later, LGPL-3.0-or-later, AGPL-3.0-or-later, Unlicense, 0BSD, CC0-1.0. [LICENSE](LICENSE) · [other people's parts](THIRD-PARTY.md)
 
-Share files you have the right to share.
+## Legal notice
+BITTI is a general-purpose BitTorrent client for lawful file transfer: open-source software, public-domain and Creative Commons works, and data you own.
+
+- **Your responsibility.** Share and download only what you have the right to. You are responsible for following the laws that apply to you, including copyright. The developer does not encourage or condone infringement.
+- **No content from us.** BITTI does not host, store, or distribute any files. Its search feature queries third-party public sources directly, and any published tracker lists are provided solely as neutral protocol endpoints without monitoring or endorsing the content in any swarm. The app on your device stores and shares only the torrents you add.
+- **Not an antivirus, not a firewall.** Fake file stop compares a file's first bytes with its name. It cannot find every bad file, so scan what you download. Piece parcels prove that data matches the torrent, not that it is safe or legal. The proxy, kill switch, VPN guard and VPN lock are best-effort controls. They are not a firewall and do not guarantee anonymity or stop every operating-system, DNS or IPv6 leak.
+- **Estimates.** Swarm diary and last copy warning are guesses from what your own BITTI has seen.
+- **No warranty.** BITTI is provided "as is", without warranty of any kind. To the extent the law allows, the author is not liable for any claim, damage or loss from using it. Your chosen [licence](LICENSE) has the full wording.
+- **Trademarks.** qBittorrent, BiglyBT, Transmission, Deluge, LibreTorrent, Tixati, Flud, µTorrent, WebTorrent, Windows, Android and other names belong to their owners. Naming them does not imply affiliation or endorsement.
+
+What BITTI connects to, line by line: [PRIVACY.md](PRIVACY.md).
+
 
 <p align="center"><b>Crafted by Manoj Bhat</b></p>

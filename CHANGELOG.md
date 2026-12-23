@@ -8,6 +8,9 @@
 - Offline mode on both: no update check, tracker lists, public DNS or magnet cache. Torrents still work.
 - Android: public DNS as a backup can be switched off.
 
+**Documents**
+- `PRIVACY.md` lists every connection BITTI makes. The README and page have a legal notice.
+
 **Better**
 - Swarm diary counts quarter hours in UTC, so travelling does not shift what it learned. Old diaries are converted.
 - Last copy warning stays quiet when the other people together already hold every piece.
