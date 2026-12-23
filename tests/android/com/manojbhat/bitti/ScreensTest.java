@@ -99,4 +99,28 @@ public class ScreensTest {
         ActivityController<MainActivity> x = Robolectric.buildActivity(MainActivity.class).setup(); settle(4); RemoveSheet.show(x.get(), new int[]{find("Walden")}, "Walden", "23 MB", new RemoveSheet.Done() { public void onConfirm(boolean f) { } }); settle(10);
         assertNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog()); x.pause().stop().destroy();
     }
+
+    /** No notification button may bring BITTI to the front: they go to the service, or to the file manager through an invisible activity. */
+    @Test public void notificationButtonsStayOutOfTheApp() throws Exception {
+        ActivityController<MainActivity> x = Robolectric.buildActivity(MainActivity.class).setup(); settle(4);
+        org.robolectric.android.controller.ServiceController<BittiService> sc = Robolectric.buildService(BittiService.class); BittiService s = sc.get();
+        java.lang.reflect.Method bn = BittiService.class.getDeclaredMethod("baseNotification", String.class); bn.setAccessible(true); android.app.Notification n = (android.app.Notification) bn.invoke(s, "x");
+        java.util.List<String> names = new java.util.ArrayList<String>(); for (android.app.Notification.Action a : n.actions) { names.add(a.title.toString()); assertTrue(a.title.toString(), org.robolectric.Shadows.shadowOf(a.actionIntent).isService()); }
+        assertTrue(names.toString(), names.contains("Quit"));
+        android.app.Notification.Action q = n.actions[names.indexOf("Quit")]; assertEquals(BittiService.ACTION_STOP, org.robolectric.Shadows.shadowOf(q.actionIntent).getSavedIntent().getAction());
+        java.lang.reflect.Method pe = BittiService.class.getDeclaredMethod("postEvent", int.class, boolean.class, String.class, String.class, String.class, int.class, boolean.class); pe.setAccessible(true);
+        pe.invoke(s, 1234, false, "Download finished", "Walden", "4 MB", find("Walden"), true);
+        android.app.Notification d = org.robolectric.Shadows.shadowOf(c.getSystemService(android.app.NotificationManager.class)).getNotification(1234); assertEquals(1, d.actions.length); assertEquals("Show folder", d.actions[0].title.toString());
+        Intent fi = org.robolectric.Shadows.shadowOf(d.actions[0].actionIntent).getSavedIntent(); assertEquals(SvcActionActivity.class.getName(), fi.getComponent().getClassName()); assertTrue(fi.getStringExtra("path").length() > 0);
+        Intent go = new Intent(fi).putExtra("path", "/storage/emulated/0/Download/BITTI"); SvcActionActivity f = Robolectric.buildActivity(SvcActionActivity.class, go).create().get(); assertTrue(f.isFinishing());
+        Intent out = org.robolectric.Shadows.shadowOf(f).getNextStartedActivity(); assertEquals("content://com.android.externalstorage.documents/document/primary%3ADownload%2FBITTI", out.getDataString());
+        x.pause().stop().destroy();
+    }
+    /** Quit from the notification: the service ends by itself, no screen opens. */
+    @Test public void quitFromTheNotification() throws Exception {
+        org.robolectric.android.controller.ServiceController<BittiService> sc = Robolectric.buildService(BittiService.class); BittiService s = sc.get();
+        s.onStartCommand(new Intent(c, BittiService.class).setAction(BittiService.ACTION_STOP), 0, 1);
+        assertTrue(org.robolectric.Shadows.shadowOf(s).isStoppedBySelf()); assertTrue(org.robolectric.Shadows.shadowOf(s).isForegroundStopped());
+        assertNull(org.robolectric.Shadows.shadowOf((android.app.Application) c).getNextStartedActivity()); BittiService.running = true; BittiService.ready = true;
+    }
 }

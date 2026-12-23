@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.5 (23 December 2026)
+**Android: notification buttons do their job on the spot**
+- **Quit** in the notification quits right there. BITTI no longer opens and no longer asks again. Downloads are saved and resume the next time you start it.
+- **Show folder** goes straight to your file manager instead of passing through BITTI.
+- The extra "Open" button on finished downloads is gone. Tapping the notification does the same.
+- Pause all, Resume all and the speed limit already worked without opening the app.
+
 ## 2.1.4 (23 December 2026)
 - Quitting no longer races with lookups that are still running. It could crash on the way out, after everything was already saved. Found by the new memory checks
 - RSS dates with a nonsense time zone no longer upset the date

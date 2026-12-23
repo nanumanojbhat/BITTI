@@ -181,7 +181,7 @@ public class DetailsActivity extends Activity implements DetHost {
         } });
     }
     /** Path below the shared storage root ("Download/x"), "" for the root itself, or null when the path is elsewhere. */
-    private static String storageRel(String target) {
+    static String storageRel(String target) {
         String[] roots = {"/storage/emulated/0", "/sdcard", "/storage/self/primary"};
         for (String r : roots) {
             if (target.equals(r)) return "";

@@ -2,7 +2,7 @@
 
 BITTI collects no telemetry, no analytics and no crash reports. It has no account, no advertising code and no server of its own. Nothing about you or your torrents is sent to the developer.
 
-A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.4, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
+A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.5, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
 
 ## BITTI's own requests
 **Offline mode** (Windows: Settings, Connection. Android: Settings, Privacy & Security) stops all of these.

@@ -65,6 +65,7 @@ public class BittiService extends Service {
     static final String ACTION_PAUSE_ALL = "com.manojbhat.bitti.PAUSE_ALL";
     static final String ACTION_RESUME_ALL = "com.manojbhat.bitti.RESUME_ALL";
     static final String ACTION_TURTLE = "com.manojbhat.bitti.TURTLE";
+    static final String ACTION_FOLDER = "com.manojbhat.bitti.FOLDER";
     /** Engine notification channel, and the two event channels (S6): "Finished" and "Problems" can be muted separately. CH_EVT is the retired shared channel; it is deleted at start. */
     static final String CH_SVC = "bitti_service", CH_DONE = "bitti_done", CH_ERR = "bitti_error", CH_EVT = "bitti_events";
     static final String GROUP_DONE = "bitti_done_group", GROUP_ERR = "bitti_error_group";
@@ -173,6 +174,7 @@ public class BittiService extends Service {
             stopping = true;
             stopDaemon();
             stopForeground(true);
+            closeScreens();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -189,10 +191,16 @@ public class BittiService extends Service {
         return START_STICKY;
     }
 
+    /** Quit from the notification while BITTI is open or in Recents: its screens go too, so nothing is left without an engine. */
+    private void closeScreens() {
+        try { for (android.app.ActivityManager.AppTask t : ((android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getAppTasks()) t.finishAndRemoveTask(); } catch (Throwable ignored) { }
+    }
+
     @Override public void onDestroy() {
         stopping = true;
         stopDaemon();
         running = false; ready = false; Prefs.p(this).edit().putBoolean("wasRunning", false).apply();
+        try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NID); } catch (Throwable ignored) { }   // an update that was already on its way
         Rpc.port = 0; Rpc.key = "";
         if (inst == this) inst = null;
         unregisterNetworkWatchers();
@@ -1073,14 +1081,22 @@ public class BittiService extends Service {
         return new Notification.Action.Builder(Icon.createWithResource(this, iconRes), label, pi).build();
     }
 
-    /** S7: Quit asks for the unlocked phone, then opens Home with OPEN=quit, where MainActivity.confirmShutdown() asks once more. */
-    private Notification.Action quitAction() {
-        Intent i = new Intent(this, MainActivity.class).putExtra(OPEN_EXTRA, "quit")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, 7, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Action.Builder ab = new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_act_power), "Quit", pi);
-        if (Build.VERSION.SDK_INT >= 31) ab.setAuthenticationRequired(true);
-        return ab.build();
+    /** S7: Quit happens right here: the service stops the engine, the notification goes, nothing opens. Everything is saved and resumes next time. */
+    private Notification.Action quitAction() { return act("Quit", ACTION_STOP, 7, R.drawable.ic_act_power); }
+
+    /** "Show folder" without BITTI on screen: an invisible activity hands the folder to the file manager and is gone. */
+    private PendingIntent folderPi(int torrentId, int req) {
+        String path = "";
+        JSONArray ls = list;
+        if (ls != null) for (int i = 0; i < ls.length(); i++) { JSONObject t = ls.optJSONObject(i); if (t != null && t.optInt("id", -1) == torrentId) path = folderOf(t); }
+        Intent i = new Intent(this, SvcActionActivity.class).setAction(ACTION_FOLDER).putExtra("path", path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(this, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    /** The torrent's own folder if it has one, else the save folder. */
+    static String folderOf(JSONObject t) {
+        String sp = t.optString("savePath", ""), nm = t.optString("name", "");
+        try { if (sp.length() > 0 && nm.length() > 0 && nm.indexOf('/') < 0 && !nm.equals("..")) { File f = new File(sp, nm); if (f.isDirectory()) return f.getPath(); } } catch (Throwable ignored) { }
+        return sp;
     }
 
     /** Everything one foreground notification shows. */
@@ -1190,7 +1206,7 @@ public class BittiService extends Service {
     private void postFg(Fg f, boolean force) {
         long now = SystemClock.elapsedRealtime();
         String key = f.key();
-        if (fgSuspended) return;                                               // idle: no ongoing notification
+        if (fgSuspended || stopping) return;                                   // idle or quitting: no ongoing notification
         if (key.equals(lastFgKey)) return;                                     // nothing visible changed
         if (!force && now - lastFgAt < 1400) return;                           // at most one update per ~1.5 s
         try {
@@ -1471,10 +1487,8 @@ public class BittiService extends Service {
                     .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                     .setCategory(error ? Notification.CATEGORY_ERROR : Notification.CATEGORY_STATUS);
             applyPrivacy(b, ch, error ? "A download needs attention" : "Download finished");
-            if (!error && torrentId >= 0 && title.startsWith("Download"))
-                b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_act_folder), "Open", detailsPi(this, torrentId, false, nid + 30000)).build());
             if (showFolder && torrentId >= 0)
-                b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_act_folder), "Show folder", detailsPi(this, torrentId, true, nid + 20000)).build());
+                b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_act_folder), "Show folder", folderPi(torrentId, nid + 20000)).build());
             // burst silencing: the first event in a minute may make a sound, the ones after it only appear
             long now = SystemClock.elapsedRealtime();
             boolean quiet;

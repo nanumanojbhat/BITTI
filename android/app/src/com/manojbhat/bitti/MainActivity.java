@@ -1233,11 +1233,10 @@ public class MainActivity extends Activity {
         String open = i.getStringExtra("com.manojbhat.bitti.OPEN");
         if (open != null) {
             i.removeExtra("com.manojbhat.bitti.OPEN");
-            final boolean add = open.equals("add"), search = open.equals("search"), quit = open.equals("quit");
+            final boolean add = open.equals("add"), search = open.equals("search");
             ui.post(new Runnable() { public void run() {
                 if (add) showAdd(clipLink != null ? clipLink : "");
                 else if (search) show(PAGE_SEARCH);
-                else if (quit) confirmShutdown();   // the notification's Quit action lands here (S7); it asks once
             } });
         }
         if (Intent.ACTION_VIEW.equals(a) && u != null) {

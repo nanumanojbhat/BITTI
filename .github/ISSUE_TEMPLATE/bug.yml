@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: input
     id: version
-    attributes: { label: BITTI version, placeholder: '2.1.4 (Settings, About)' }
+    attributes: { label: BITTI version, placeholder: '2.1.5 (Settings, About)' }
     validations: { required: true }
   - type: dropdown
     id: system
