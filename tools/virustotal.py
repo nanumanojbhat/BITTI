@@ -32,5 +32,9 @@ def scan(path):
 def write(out, version, files):
     os.makedirs(out, exist_ok=True); json.dump({"version": version, "date": time.strftime("%Y-%m-%d", time.gmtime()), "files": files}, open(out + "/scan.json", "w"), indent=1)
     bad = max(f["flagged"] for f in files); json.dump({"schemaVersion": 1, "label": "virustotal", "message": " · ".join("%d/%d" % (f["flagged"], f["engines"]) for f in files), "color": "4ade80" if not bad else "ffb547" if bad < 4 else "red"}, open(out + "/badge.json", "w"), ensure_ascii=False)
+def blocked(files): # what must not go out: Defender is on nearly every Windows PC, and a crowd of three is no accident
+    return [f["name"] for f in files if "Microsoft" in f["by"] or f["flagged"] >= 3]
 if __name__ == "__main__":
-    write(sys.argv[2], sys.argv[1], [scan(f) for f in sys.argv[3:]]); print(open(sys.argv[2] + "/scan.json").read())
+    gate = "--gate" in sys.argv; a = [x for x in sys.argv[1:] if x != "--gate"]; files = [scan(f) for f in a[2:]]; write(a[1], a[0], files)
+    for f in files: print("::notice title=%s::%d of %d flag it. %s" % (f["name"], f["flagged"], f["engines"], ", ".join("%s: %s" % x for x in f["by"].items())), flush=True)
+    if gate and blocked(files): sys.exit("held back: " + ", ".join(blocked(files)))

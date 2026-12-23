@@ -4,5 +4,5 @@
 # Hand a signed dist/ to GitHub: pushes it as the branch "outbox" on top of main; the release-draft job checks it and prepares a draft. Run tools/sign-release.sh first.
 set -euo pipefail
 cd "$(dirname "$0")/.."; git fetch -q origin main:refs/remotes/origin/main; [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] || { echo "main first"; exit 1; }
-T=$(mktemp -d); trap 'git worktree remove -f "$T/w"; rm -rf "$T"' EXIT; git worktree add -q --detach "$T/w" HEAD; mkdir "$T/w/outbox"; cp dist/* "$T/w/outbox/"
+T=$(mktemp -d); R=$PWD; trap 'cd "$R"; git worktree remove -f "$T/w"; rm -rf "$T"' EXIT; git worktree add -q --detach "$T/w" HEAD; mkdir "$T/w/outbox"; cp dist/* "$T/w/outbox/"
 cd "$T/w"; git add -f outbox; git -c user.name="Manoj Bhat" -c user.email=nanumanojbhat@users.noreply.github.com commit -qm "Release files"; git push -qf origin HEAD:refs/heads/outbox; echo "pushed"

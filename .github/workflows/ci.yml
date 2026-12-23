@@ -1,6 +1,6 @@
 name: ci
 on:
-  push: { branches-ignore: [data, stats, scans, outbox, 'dependabot/**'] }
+  push: { branches-ignore: [data, stats, scans, outbox, candidates, 'dependabot/**'] }
   pull_request:
 permissions: {}
 concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
@@ -112,8 +112,7 @@ jobs:
       - run: test -f /tmp/rtc-windows/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh windows /tmp/rtc-windows && rm -rf /tmp/rtc-windows/b-* /tmp/rtc-windows/mbed-src)
       - run: RTC_DIR=/tmp/rtc-windows sh windows/build.sh
       - run: sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" "$(grep -oE 'APP_VERSION_A +"[0-9.]+' engine/brand.h | grep -oE '[0-9.]+$')"
-      - name: The setup holds exactly this program
-        run: python3 -c 'import sys; a, b = (open(x, "rb").read() for x in sys.argv[1:]); sys.exit(a.count(b) != 1)' packaging/windows-installer/BITTI-Setup.exe windows/BITTI.exe
+      - run: g++ -O2 tests/engine/unpack.cpp -o /tmp/unpack && /tmp/unpack packaging/windows-installer/build/payload.bin windows/BITTI.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: windows, path: "windows/BITTI.exe\npackaging/windows-installer/BITTI-Setup.exe" }
   real-windows:

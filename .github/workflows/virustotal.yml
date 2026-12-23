@@ -1,6 +1,7 @@
 name: virustotal
 # Shows every release to about 70 antivirus engines, again every week, and puts the answer on the page and in the README. Whatever it is.
 on:
+  push: { branches: [candidates] } # files that are not out yet: only looked at, the page does not change
   release: { types: [published] }
   schedule: [{ cron: '7 3 * * 2' }]
   workflow_dispatch: {}
@@ -19,6 +20,7 @@ jobs:
         env: { VT_KEY: '${{ secrets.VT_KEY }}' }
         run: |
           [ -n "$VT_KEY" ] || { echo "::notice::No VT_KEY secret yet, nothing scanned"; exit 0; }
+          if [ "$GITHUB_REF_NAME" = candidates ]; then python3 tools/virustotal.py candidate out candidates/*; exit; fi
           TAG=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName); mkdir d && gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D d -p '*.exe' -p '*.apk'
           python3 tools/virustotal.py "${TAG#v}" out d/*.exe d/*.apk && echo "done=yes" >> "$GITHUB_OUTPUT"
       - if: steps.scan.outputs.done == 'yes'

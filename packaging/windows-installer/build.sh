@@ -11,8 +11,11 @@ case "$VER" in *[!0-9.]*|'') echo "bad version: $VER" >&2; exit 1;; esac
 [ -f "$PAYLOAD" ] || { echo "payload not found: $PAYLOAD" >&2; exit 1; }
 head -c2 "$PAYLOAD" | grep -q MZ || { echo "payload is not a PE file: $PAYLOAD" >&2; exit 1; }
 mkdir -p build
-cp "$PAYLOAD" build/payload.bin   # stored as it is, not packed: antivirus programs are suspicious of what they cannot read
-set -- $(python3 -c 'import sys, zlib; d = open(sys.argv[1], "rb").read(); print(len(d), "0x%08xu" % zlib.crc32(d))' build/payload.bin); PSIZE=$1; PCRC=$2
+python3 - "$PAYLOAD" build/payload.bin <<'PY'   # packed program, see inflate.h
+import struct, sys, zlib
+d = open(sys.argv[1], "rb").read(); z = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+open(sys.argv[2], "wb").write(b"BZP1" + struct.pack("<II", len(d), zlib.crc32(d)) + z.compress(d) + z.flush())
+PY
 
 V4=$(echo "$VER.0.0.0" | cut -d. -f1-4); VC=$(echo "$V4" | tr . ,)
 cat > build/setup.rc <<RC
@@ -49,7 +52,7 @@ END
 RC
 (cd build && x86_64-w64-mingw32-windres setup.rc -O coff -o setup.res)
 FLAGS="-municode -mwindows -O2 -DNDEBUG -Wall -Wno-misleading-indentation -std=gnu++17 -static -static-libgcc -static-libstdc++"
-x86_64-w64-mingw32-g++ $FLAGS -DBITTI_VER=$VER -DPAYLOAD_SIZE=$PSIZE -DPAYLOAD_CRC=$PCRC setup.cpp build/setup.res -o BITTI-Setup.exe \
+x86_64-w64-mingw32-g++ $FLAGS -DBITTI_VER=$VER setup.cpp build/setup.res -o BITTI-Setup.exe \
   -ld2d1 -ldwrite -lole32 -luuid -lshell32 -ladvapi32 -luser32 -lgdi32
 x86_64-w64-mingw32-strip BITTI-Setup.exe
 echo "imports:"; x86_64-w64-mingw32-objdump -p BITTI-Setup.exe | grep "DLL Name"
