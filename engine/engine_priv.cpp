@@ -73,7 +73,8 @@ static struct NetState {
     int proxyType = 0; std::string pxHost; int pxPort = 0; std::string user, pass; bool peers = true, trackers = true, strict = true;
     sockaddr_storage pxAddr = {}; int pxLen = 0; bool pxResolved = false; bool pxIs6 = false;
     std::wstring bindName; bool kill = true; bool adapterOk = true; bool haveAdapter = false; NetAdapter ad; std::wstring status;
-    bool blocked = false;
+    bool blocked = false, hold = false; // hold: Android start-up, nothing may leave before the app has sent its VPN / proxy settings
+    bool pxBusy = false, pxFresh = false; u64 pxNext = 0;
 } N;
 static void NLock() { if (!g_ncsInit) { InitializeCriticalSection(&g_ncs); g_ncsInit = true; } EnterCriticalSection(&g_ncs); }
 static void NUnlock() { LeaveCriticalSection(&g_ncs); }
@@ -83,17 +84,44 @@ static bool CIFind(const std::wstring& hay, const std::wstring& needle) {
     if (needle.empty()) return false;
     std::wstring a = hay, b = needle; for (auto& c : a) c = (wchar_t)towlower(c); for (auto& c : b) c = (wchar_t)towlower(c); return a.find(b) != std::wstring::npos;
 }
+// Android names the VPN with the addresses it was given: "tun0#<connection>=10.8.0.2,fd00::2". An app may not list interfaces there, so each address is
+// tested by binding to it, which the kernel refuses the moment the VPN is gone. A new connection has a new number, so a reconnect always re-binds.
+static bool PickGiven(const std::wstring& want, NetAdapter& out) {
+    size_t eq = want.find(L'='); std::wstring nm = want.substr(0, eq), l = want.substr(eq + 1) + L","; out = NetAdapter(); out.guid = want; out.name = nm.substr(0, nm.find(L'#')); out.desc = out.name; out.up = out.tunnel = true;
+    for (size_t p = 0, q; (q = l.find(L',', p)) != std::wstring::npos; p = q + 1) {
+        std::string a = ToUtf8(l.substr(p, q - p)); if (a.empty()) continue; sockaddr_in s4 = {}; sockaddr_in6 s6 = {}; bool v6 = a.find(':') != std::string::npos;
+        if (v6 ? out.has6 || inet_pton(AF_INET6, a.c_str(), &s6.sin6_addr) != 1 : out.has4 || inet_pton(AF_INET, a.c_str(), &s4.sin_addr) != 1) continue;
+        SOCKET s = socket(v6 ? AF_INET6 : AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (s == INVALID_SOCKET) continue; s4.sin_family = AF_INET; s6.sin6_family = AF_INET6;
+        bool ok = v6 ? bind(s, (sockaddr*)&s6, sizeof s6) == 0 : bind(s, (sockaddr*)&s4, sizeof s4) == 0; closesocket(s); if (!ok) continue;
+        if (v6) { out.a6 = s6; out.has6 = true; } else { out.a4 = s4; out.has4 = true; }
+    }
+    return out.has4 || out.has6;
+}
 static bool PickAdapter(const std::wstring& want, NetAdapter& out) {
+    if (want.find(L'=') != std::wstring::npos) return PickGiven(want, out);
     auto all = NetListAdapters();
     for (auto& a : all) if (_wcsicmp(a.name.c_str(), want.c_str()) == 0 || _wcsicmp(a.guid.c_str(), want.c_str()) == 0) { if (a.up && (a.has4 || a.has6)) { out = a; return true; } }
     for (auto& a : all) if ((CIFind(a.name, want) || CIFind(a.desc, want)) && a.up && (a.has4 || a.has6)) { out = a; return true; }
     return false;
 }
-static bool ResolveProxy() {
-    if (N.proxyType == 0 || N.pxHost.empty()) { N.pxResolved = false; return false; }
-    addrinfo hints = {}, *res = nullptr; hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_UNSPEC;
-    if (getaddrinfo(N.pxHost.c_str(), std::to_string(N.pxPort).c_str(), &hints, &res) != 0 || !res) { N.pxResolved = false; return false; }
-    memset(&N.pxAddr, 0, sizeof N.pxAddr); memcpy(&N.pxAddr, res->ai_addr, res->ai_addrlen); N.pxLen = (int)res->ai_addrlen; N.pxIs6 = res->ai_family == AF_INET6; freeaddrinfo(res); N.pxResolved = true; return true;
+// an address is taken at once; a name is looked up on its own thread, because this runs while the engine lock is held and a lookup can take many seconds
+struct PxJob { std::string host; int port; };
+static bool LookupProxy(const std::string& host, int port, int flags, sockaddr_storage& sa, int& len, bool& is6) {
+    addrinfo hints = {}, *res = nullptr; hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_UNSPEC; hints.ai_flags = flags;
+    if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) return false;
+    memset(&sa, 0, sizeof sa); memcpy(&sa, res->ai_addr, res->ai_addrlen); len = (int)res->ai_addrlen; is6 = res->ai_family == AF_INET6; freeaddrinfo(res); return true;
+}
+static DWORD WINAPI ProxyThread(LPVOID arg) {
+    PxJob* j = (PxJob*)arg; sockaddr_storage sa; int len = 0; bool is6 = false, ok = LookupProxy(j->host, j->port, 0, sa, len, is6);
+    { NGuard g; N.pxBusy = false; N.pxNext = NowMs() + 10000; if (ok && N.pxHost == j->host && N.pxPort == j->port) { N.pxAddr = sa; N.pxLen = len; N.pxIs6 = is6; N.pxResolved = N.pxFresh = true; } }
+    delete j; return 0;
+}
+static void ResolveProxy() {
+    N.pxResolved = false; if (N.proxyType == 0 || N.pxHost.empty()) return;
+    unsigned char lit[16]; bool num = inet_pton(AF_INET, N.pxHost.c_str(), lit) == 1 || inet_pton(AF_INET6, N.pxHost.c_str(), lit) == 1;
+    if (num) { N.pxResolved = LookupProxy(N.pxHost, N.pxPort, AI_NUMERICHOST, N.pxAddr, N.pxLen, N.pxIs6); return; }
+    if (N.pxBusy || NowMs() < N.pxNext) return; N.pxBusy = true;
+    HANDLE h = CreateThread(nullptr, 256 * 1024, ProxyThread, new PxJob{ N.pxHost, N.pxPort }, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr); if (h) CloseHandle(h); else N.pxBusy = false;
 }
 
 // returns true when the visible network configuration changed (caller re-opens sockets)
@@ -103,17 +131,20 @@ bool NetApply(const Settings& s) {
     N.proxyType = s.proxyType; N.pxHost = h; N.pxPort = s.proxyPort; N.user = ToUtf8(s.proxyUser); N.pass = ToUtf8(s.proxyPass);
     N.peers = s.proxyPeers; N.trackers = s.proxyTrackers; N.strict = s.proxyStrict; N.kill = s.killSwitch;
     bool bindChanged = N.bindName != s.bindAdapter; N.bindName = s.bindAdapter;
-    if (pxChanged || (N.proxyType && !N.pxResolved)) ResolveProxy();
+    if (pxChanged) N.pxNext = 0; if (pxChanged || (N.proxyType && !N.pxResolved)) ResolveProxy(); bool fresh = N.pxFresh; N.pxFresh = false; bool wasBlocked = N.blocked;
     NetAdapter old = N.ad; bool had = N.haveAdapter;
     if (!N.bindName.empty()) { N.haveAdapter = PickAdapter(N.bindName, N.ad); } else { N.haveAdapter = false; N.ad = NetAdapter(); }
     N.adapterOk = N.bindName.empty() || N.haveAdapter;
-    N.blocked = !N.bindName.empty() && !N.haveAdapter && N.kill || (N.proxyType && N.peers && !N.pxResolved && N.kill);
-    N.status = N.bindName.empty() ? (N.proxyType ? L"Proxy active" : L"Direct (no binding)") : N.haveAdapter ? L"Bound to " + N.ad.name : (N.kill ? L"Kill switch: adapter \"" + N.bindName + L"\" is not available - all transfers stopped" : L"Adapter missing - sending unbound");
+    N.blocked = N.hold || !N.bindName.empty() && !N.haveAdapter && N.kill || (N.proxyType && N.peers && !N.pxResolved && N.kill);
+    N.status = N.bindName.empty() ? (N.proxyType ? L"Proxy active" : L"Direct (no binding)") : N.haveAdapter ? L"Bound to " + N.ad.name : (N.kill ? L"Kill switch: adapter \"" + N.bindName.substr(0, N.bindName.find_first_of(L"#=")) + L"\" is not available - all transfers stopped" : L"Adapter missing - sending unbound");
     bool addrChanged = had != N.haveAdapter || (N.haveAdapter && (memcmp(&old.a4, &N.ad.a4, sizeof old.a4) != 0 || memcmp(&old.a6, &N.ad.a6, sizeof old.a6) != 0));
-    return pxChanged || bindChanged || addrChanged;
+    if (N.proxyType && !N.pxResolved && N.bindName.empty()) N.status = L"Looking for the proxy \x2014 " + std::wstring(N.kill ? L"transfers wait until it is found" : L"no answer yet");
+    DnsSetFallback(s.XBool("dns_fallback", true) && !s.XBool("offline", false) && N.bindName.empty() && !(N.proxyType && !N.pxHost.empty())); // public DNS would go around a VPN binding or a proxy
+    return pxChanged || bindChanged || addrChanged || fresh || wasBlocked != N.blocked;
 }
+void NetHold(bool on) { NGuard g; N.hold = on; if (on) N.blocked = true; }
 bool NetPoll() { // once a second; true when the adapter address changed or appeared/vanished
-    Settings s; { NGuard g; if (N.bindName.empty() && !(N.proxyType && !N.pxResolved)) return false; }
+    Settings s; { NGuard g; if (N.bindName.empty() && !N.pxFresh && !(N.proxyType && !N.pxResolved)) return false; }
     { Lock l; s = g_set; } return NetApply(s);
 }
 bool NetBlocked() { NGuard g; return N.blocked; }

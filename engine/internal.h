@@ -197,7 +197,7 @@ struct Torrent {
     u64 lastLsd = 0; std::map<int, std::vector<uint8_t>> resumeParts; // partial pieces from resume data
     bool privKnown = false, removeKilled = false; std::vector<WebSeed> webSeeds; bool metaCacheTried = false; u64 activeSince = 0, zeroSince = 0, lastStallFix = 0, lastTurnover = 0;
     // ---- BEP 52 (v2 / merkle) state; v2 == pure-v2 torrent (hybrids use the v1 path)
-    bool v2 = false; bytes ih2; std::vector<int> psz; std::vector<bytes> ph2; std::vector<int> pw; // per piece: real size, 32-byte expected hash, leaf width
+    bytes hyb; /* 32-byte v2 hash of a hybrid torrent: pieces use the v1 path, peers are found and accepted in both swarms */ bool v2 = false; bytes ih2; std::vector<int> psz; std::vector<bytes> ph2; std::vector<int> pw; // per piece: real size, 32-byte expected hash, leaf width
     struct V2File { int fi = 0, first = 0, np = 0; bytes root; bool haveLayer = false; bytes layer; std::vector<uint8_t> got; std::vector<u64> reqAt; };
     std::vector<V2File> v2f; std::map<bytes, bytes> layers; bool needLayers = false; int v2Level = 0;
     // ---- automation state
@@ -227,6 +227,8 @@ struct Torrent {
 };
 
 static inline const bytes& PeerIh(const Peer* p) { return p->hsIh.empty() ? p->t->ih : p->hsIh; }
+static inline bool IhIs(const Torrent* t, const bytes& ih) { return t->ih == ih || (t->hyb.size() == 32 && ih.size() == 20 && t->hyb.compare(0, 20, ih) == 0); }
+static inline bool ForeignSwarm(const Peer* p) { return !p->hsIh.empty() && !IhIs(p->t, p->hsIh); } // swarm merge: another torrent with the same content
 
 bool RunProcess(const std::wstring& cmdline, int timeoutMs, int& exitCode, std::string* out); // engine_flow.cpp: hidden child process, captured output
 
@@ -241,7 +243,7 @@ bool RepEnabled();
 // engine_insight.cpp (engine thread / g_cs held unless noted)
 void InsightStart(); void InsightTick(u64 now); void InsightSnap(Torrent* t, TorrentSnap& s); void InsightOnMeta(Torrent* t); void InsightPieceData(Torrent* t, int idx, const std::vector<uint8_t>& d); void InsightPieceOk(Torrent* t, int idx); void InsightBadPiece(Torrent* t, int idx);
 bool SpaceHold(Torrent* t); bool DriveMissingNow(Torrent* t); std::wstring VolumeRoot(const std::wstring& p); int FileVerdict(Torrent* t, const FileEnt& f, int& missing);
-std::wstring DiaryForecast(const int obs[24], const int full[24], int days, int hourNow); int HeadCheck(const std::wstring& ext, const uint8_t* h, size_t n, std::wstring& what);
+std::wstring DiaryForecast(const int obs[96], const int full[96], int days, int utcMinNow, int offsetMin); void DiaryFromHours(const int o24[24], const int f24[24], int offsetMin, int obs[96], int full[96]); bool OthersHoldAll(const std::vector<int>& avail); int HeadCheck(const std::wstring& ext, const uint8_t* h, size_t n, std::wstring& what);
 int CoreSpeedCause(Torrent* t); bool CoreFilesIntact(Torrent* t); struct Storage; std::shared_ptr<Storage> CoreStorage(Torrent* t); int64_t CorePieceSize(Torrent* t, int i); void CoreInjectPiece(Torrent* t, int idx, std::vector<uint8_t>&& data, const bytes& spec);
 int ExtPort(); // port other peers can reach us on: the one the router / VPN gateway mapped, else the local one
 // bridges to static helpers of engine_core.cpp
@@ -293,7 +295,7 @@ extern DiagCounters g_diag;
 // DNS (android_net.cpp on Android; zeros elsewhere)
 struct DnsStatsT { int hit = 0, miss = 0, fail = 0, joined = 0, viaProxy = 0, viaDirect = 0, viaDoh = 0, viaStatic = 0, cacheSize = 0, negCached = 0; };
 void DnsStats(DnsStatsT& s);
-void DnsFlushNegative();                               // network changed: forget failed lookups
+void DnsFlushNegative(); void DnsSetFallback(bool on);                               // network changed: forget failed lookups
 bool NetDohResolve(const std::string& name, bool want6, std::vector<std::string>& v4, std::vector<std::string>& v6, uint32_t& ttl, int timeoutMs); // DoH by IP (engine_priv.cpp, mbedTLS builds)
 // local-route signature: changes when the phone switches Wi-Fi <-> mobile or gets a new address (engine_extra.cpp)
 std::string LocalRouteSig();
@@ -303,7 +305,7 @@ int TuneInt(const char* key, int def, int lo, int hi);
 struct Lock { Lock() { EnterCriticalSection(&g_cs); } ~Lock() { LeaveCriticalSection(&g_cs); } };
 
 // announce results posted by tracker worker threads
-struct AnnounceResult { int tid; std::string url; bool ok; std::wstring msg; int interval; int seeds, leechers; std::vector<Addr> peers; int minInterval = 0; };
+struct AnnounceResult { int tid; std::string url; bool ok; std::wstring msg; int interval; int seeds, leechers; std::vector<Addr> peers; int minInterval = 0; bool alt = false; /* answer for the v2 half of a hybrid torrent */ };
 void PostAnnounceResult(const AnnounceResult& r);
 bool ParseHttpAnnounceBody(const bytes& body, AnnounceResult& r); // engine_net.cpp (also used by the unit tests)
 void StartAnnounce(Torrent* t, int idx, const char* event); // engine_net.cpp
@@ -386,7 +388,7 @@ struct NetAdapter { std::wstring name, desc, guid; bool up = false, tunnel = fal
 std::vector<NetAdapter> NetListAdapters();
 std::string ProtectStr(const std::string&); std::string UnprotectStr(const std::string&);
 bool NetApply(const Settings& s); bool NetPoll();
-bool NetBlocked(); std::wstring NetStatusText(); bool NetProxyActive(); bool NetProxyPeers(); bool NetProxyTrackers(); bool NetUdpAllowed(); bool NetIncomingAllowed(); bool NetBound(); bool NetOwnHttpNeeded();
+bool NetBlocked(); void NetHold(bool on); bool OfflineMode(); std::wstring NetStatusText(); bool NetProxyActive(); bool NetProxyPeers(); bool NetProxyTrackers(); bool NetUdpAllowed(); bool NetIncomingAllowed(); bool NetBound(); bool NetOwnHttpNeeded();
 bool NetBindLocal(SOCKET s, bool v6); void NetListenAddr4(sockaddr_in& sa); bool NetListenAddr6(sockaddr_in6& sa); bool NetBoundHas6();
 bool NetProxyEndpoint(sockaddr_storage& sa, int& len, bool& is6);
 void ProxyBegin(Peer* p); int ProxyFeed(Peer* p, const char* d, int n); int ProxyFeedRest(Peer* p);
@@ -421,4 +423,4 @@ void ReliabilityOnComplete(Torrent* t);
 void CoreFindMore(Torrent* t, bool resetCands); void CoreKillPeer(Peer* p, bool fail); bool CoreIncomingSeen(); void CoreNetworkChanged(); // engine_core.cpp bridges (engine thread / g_cs held)
 bool NetworkUp(); // cached once per second: a default route exists
 Torrent* FindTorrent(int id);
-Torrent* FindTorrentIh(const bytes& ih);
+Torrent* FindTorrentIh(const bytes& ih); void AddPeersAlt(Torrent* t, const std::vector<Addr>& peers, int source);

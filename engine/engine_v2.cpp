@@ -135,7 +135,8 @@ void V2Tick(Torrent* t) {
 }
 
 bool V2OnMessage(Peer* p, uint8_t id, const char* pl, uint32_t n) {
-    Torrent* t = p->t; if (!t->v2 || !t->hasMeta || n < 48) return true;
+    Torrent* t = p->t; if (!t->v2 && id == 21 && n >= 48) { SendM(p, 23, bytes(pl, 48)); return true; } // hybrid torrent: pieces are checked the v1 way here, so say no instead of staying silent
+    if (!t->v2 || !t->hasMeta || n < 48) return true;
     bytes root(pl, 32); uint32_t base = RdU32(pl + 32), index = RdU32(pl + 36), len = RdU32(pl + 40), proof = RdU32(pl + 44);
     int vi = -1; for (size_t i = 0; i < t->v2f.size(); i++) if (t->v2f[i].root == root) vi = (int)i;
     if (id == 21) { // someone asks us for hashes

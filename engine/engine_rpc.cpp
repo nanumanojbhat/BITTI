@@ -171,16 +171,19 @@ bool ParseUpdate(const std::string& json, const char* plat, const std::string& c
     u.version = ver; u.notes = root.str("notes"); if (ok) { u.url = dl; u.sha256 = sh; } u.available = ok && VerNewer(ver, cur); return true;
 }
 bool eng::UpdateLookup(const std::string& manifest, const char* plat, UpdateInfo& u, std::wstring& err) {
+    if (OfflineMode()) { err = L"Offline mode is on"; return false; }
     bytes body; if (manifest.compare(0, 8, "https://") != 0 || !HttpFetch(manifest, body, err, 65536)) { if (err.empty()) err = L"Not an https address"; return false; }
     std::string e; if (!ParseUpdate(std::string(body.begin(), body.end()), plat, APP_VERSION_A, u, e)) { err = FromUtf8(e); return false; } return true;
 }
 bool eng::UpdateDownload(const UpdateInfo& u, bytes& file, std::wstring& err) {
+    if (OfflineMode()) { err = L"Offline mode is on"; return false; }
     if (u.url.compare(0, 8, "https://") != 0 || u.sha256.size() != 64) { err = L"The update entry is incomplete"; return false; }
     if (!HttpFetch(u.url, file, err, 64 << 20)) return false;
     if (Sha256Hex(file.data(), file.size()) != u.sha256) { file.clear(); err = L"The download did not match its checksum. Nothing was installed"; return false; } return true;
 }
 static J UpdateCheck(const J& p, std::string& errMsg, int& errCode) {
     std::string url = p.str("url"), cur = p.str("current"), plat = p.str("platform");
+    if (OfflineMode()) { errCode = -32000; errMsg = "Offline mode is on"; return J(); }
     if (url.compare(0, 8, "https://") != 0) { errCode = -32602; errMsg = "url must be https://"; return J(); }
     if (plat != "windows" && plat != "android") { errCode = -32602; errMsg = "platform must be windows or android"; return J(); }
     bytes body; std::wstring e; if (!HttpFetch(url, body, e, 65536)) { errCode = -32000; errMsg = "update manifest: " + ToUtf8(e); return J(); }
@@ -290,7 +293,7 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
         if (p.boolean("health")) { std::vector<TrackerHealthRow> hv; eng::GetTrackerHealth(hv, 100); J h = J::Arr(); for (auto& x : hv) { J e = J::Obj(); e.set("url", J::Str(x.url)).set("fails", J::Num(x.fails)).set("ms", J::Num(x.ms)).set("skipped", J::Bool(x.skipped)).set("lastOk", J::Num((double)x.lastOk)); h.a.push_back(e); } o.set("health", h); }
         return o;
     }
-    if (m == "trackers.refresh") { eng::RefreshTrackerList(); return J::Bool(true); }
+    if (m == "trackers.refresh") { if (OfflineMode()) { errCode = -32000; errMsg = "Offline mode is on"; return J(); } eng::RefreshTrackerList(); return J::Bool(true); }
     if (m == "torrents.doctor") { // measured causes of slowness over the last five minutes
         SpeedDoctor d; if (!eng::GetSpeedDoctor(idOf(), d)) { errCode = -32001; errMsg = "No such torrent"; return J(); }
         J o = J::Obj(); o.set("samples", J::Num(d.samples)).set("cause", J::Str(d.cause)).set("mine", J::Bool(d.mine)).set("text", J::Str(ToUtf8(d.text))).set("action", J::Str(ToUtf8(d.action))); J a = J::Arr(); for (auto& s : d.shares) { J e = J::Obj(); e.set("cause", J::Str(s.first)).set("pct", J::Num(s.second)); a.a.push_back(e); } o.set("shares", a); return o;
@@ -395,10 +398,17 @@ static J Rpc(const std::string& m, const J& p, std::string& errMsg, int& errCode
          .set("utpSynTimeoutMs", J::Num(st.XInt("utpSynTimeoutMs", 3000))).set("webSeedPipeline", J::Num(st.XInt("webSeedPipeline", 4))).set("webSeedConns", J::Num(st.XInt("webSeedConns", 4))).set("webSeedRangeKiB", J::Num(st.XInt("webSeedRangeKiB", 4096))).set("announceRate", J::Num(st.XInt("announceRate", 30)));
         o.set("stallWatchdog", J::Bool(st.stallWatchdog)).set("resumeSaveSecs", J::Num(st.resumeSaveSecs)).set("moveOnComplete", J::Bool(st.moveOnComplete)).set("moveOnCompleteDir", J::Str(ToUtf8(st.moveOnCompleteDir))).set("seedTimeLimitMin", J::Num(st.seedTimeLimitMin))
          .set("bwSchedEnabled", J::Bool(st.bwSchedEnabled)).set("bwSchedFrom", J::Num(st.bwSchedFrom)).set("bwSchedTo", J::Num(st.bwSchedTo)).set("bwSchedDays", J::Num(st.bwSchedDays)).set("bwSchedDlKiB", J::Num(st.bwSchedDl)).set("bwSchedUlKiB", J::Num(st.bwSchedUl));
+        o.set("proxyType", J::Num(st.proxyType)).set("proxyHost", J::Str(ToUtf8(st.proxyHost))).set("proxyPort", J::Num(st.proxyPort)).set("proxyUser", J::Str(ToUtf8(st.proxyUser))).set("proxyPassSet", J::Bool(!st.proxyPass.empty())).set("proxyPeers", J::Bool(st.proxyPeers)).set("proxyTrackers", J::Bool(st.proxyTrackers)).set("proxyStrict", J::Bool(st.proxyStrict))
+         .set("bindAdapter", J::Str(ToUtf8(st.bindAdapter))).set("killSwitch", J::Bool(st.killSwitch)).set("offline", J::Bool(st.XBool("offline", false))).set("dnsFallback", J::Bool(st.XBool("dns_fallback", true))).set("networkStatus", J::Str(ToUtf8(NetStatusText()))).set("networkBlocked", J::Bool(NetBlocked())); // the proxy password is never sent back
         return o;
     }
     if (m == "settings.set") {
         Settings st = eng::GetSettings();
+        if (p.get("proxyType")) st.proxyType = std::min(2, std::max(0, (int)p.num("proxyType"))); if (p.get("proxyHost")) st.proxyHost = FromUtf8(p.str("proxyHost").substr(0, 255)); if (p.get("proxyPort")) { int k = (int)p.num("proxyPort"); st.proxyPort = k > 0 && k < 65536 ? k : 1080; }
+        if (p.get("proxyUser")) st.proxyUser = FromUtf8(p.str("proxyUser").substr(0, 255)); if (p.get("proxyPass")) st.proxyPass = FromUtf8(p.str("proxyPass").substr(0, 255));
+        if (p.get("proxyPeers")) st.proxyPeers = p.boolean("proxyPeers"); if (p.get("proxyTrackers")) st.proxyTrackers = p.boolean("proxyTrackers"); if (p.get("proxyStrict")) st.proxyStrict = p.boolean("proxyStrict");
+        if (p.get("bindAdapter")) st.bindAdapter = FromUtf8(p.str("bindAdapter").substr(0, 400)); if (p.get("killSwitch")) st.killSwitch = p.boolean("killSwitch"); if (p.get("bindAdapter") || p.get("proxyType")) NetHold(false);
+        if (p.get("offline")) st.XSet("offline", p.boolean("offline") ? 1 : 0); if (p.get("dnsFallback")) st.XSet("dns_fallback", p.boolean("dnsFallback") ? 1 : 0);
         if (p.get("downloadDir")) st.downloadDir = FromUtf8(p.str("downloadDir")); if (p.get("dlLimit")) st.dlLimit = std::max(0, (int)p.num("dlLimit")); if (p.get("ulLimit")) st.ulLimit = std::max(0, (int)p.num("ulLimit"));
         if (p.get("maxActiveDownloads")) st.maxActiveDownloads = std::max(1, (int)p.num("maxActiveDownloads")); if (p.get("seedRatio")) st.seedRatio = std::max(0.0, p.num("seedRatio"));
         if (p.get("dht")) st.dht = p.boolean("dht"); if (p.get("pex")) st.pex = p.boolean("pex"); if (p.get("utp")) st.utp = p.boolean("utp"); if (p.get("encryption")) st.encryption = std::min(2, std::max(0, (int)p.num("encryption")));

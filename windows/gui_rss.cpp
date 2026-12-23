@@ -6,7 +6,7 @@
 #include "gui.h"
 #include <winhttp.h>
 
-bool NetProxyActive(); // engine_priv.cpp
+bool NetOwnHttpNeeded(); bool NetBlocked(); // engine_priv.cpp
 bool NetHttpGet(const std::string& url, bytes& body, std::wstring& err, int timeoutMs, const std::string& method, const std::string& post, const std::string& hdrs, size_t maxBody, int* status);
 namespace rss {
 
@@ -69,7 +69,7 @@ static std::wstring Ago(int64_t t) {
 
 // ================================================================ HTTP (worker threads only)
 static bool HttpGet(const std::wstring& url, bytes& out, std::wstring& err, size_t cap) {
-    if (NetProxyActive()) { // user configured a proxy: go through BITTI's own proxy-aware client, never WinHTTP's system route
+    if (NetOwnHttpNeeded() || NetBlocked()) { // user configured a proxy or chose a VPN adapter: go through BITTI's own proxy-aware client, never WinHTTP's system route
         int st = 0; bytes body;
         bool ok = NetHttpGet(ToUtf8(url), body, err, 20000, "GET", "", "Accept: application/rss+xml, application/atom+xml, application/xml, text/xml, application/x-bittorrent, */*;q=0.8\r\n", cap, &st);
         if (ok && st >= 200 && st < 300) { out = body; return true; }

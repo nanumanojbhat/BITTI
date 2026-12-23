@@ -173,9 +173,8 @@ bool MseOnData(Peer* p, const char* d, int n) {
                 if (r.size() < at + 40 + 14) return true;
                 bytes x = Xor20(bytes(r.data() + at + 20, 20), H("req3", m->S));
                 Torrent* found = nullptr;
-                for (auto t : g_torrents) { if (t->removeReq) continue; if (H("req2", t->ih) == x) { found = t; break; } }
+                for (auto t : g_torrents) { if (t->removeReq) continue; if (H("req2", t->ih) == x) { found = t; m->skey = t->ih; break; } if (t->hyb.size() == 32) { bytes h2 = t->hyb.substr(0, 20); if (H("req2", h2) == x) { found = t; m->skey = h2; break; } } }
                 if (!found) return false;
-                m->skey = found->ih;
                 m->in.init(H("keyA", m->S, m->skey)); m->out.init(H("keyB", m->S, m->skey));
                 bytes h = r.substr(at + 40, 14); m->in.crypt(&h[0], 14);
                 for (int k = 0; k < 8; k++) if (h[k]) return false;

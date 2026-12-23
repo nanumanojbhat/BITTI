@@ -300,7 +300,37 @@ final class HomeSettings {
         final TextView vVpn = val(); boolean up = BittiService.vpnActive(); vVpn.setText(up ? "Connected" : "Not connected"); vVpn.setTextColor(up ? MainActivity.GRN : MainActivity.MUT);
         subBody.addView(group(
             switchRow("VPN guard", "Pause everything while no VPN is connected. It pauses transfers; it is not a firewall", Prefs.vpnGuard(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setVpnGuard(c, on); } }),
+            switchRow("VPN lock (new)", "Ties every connection to your VPN. If it drops, the system refuses them, and BITTI pauses too. Name lookups go through the VPN.", Prefs.vpnBind(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setVpnBind(c, on); } }),
             row("VPN right now", null, vVpn, null)));
+        subBody.addView(note("Not a firewall for the whole phone. For that, also turn on Always-on VPN and Block connections without VPN in Android's own VPN settings."));
+
+        subBody.addView(section("Proxy"));
+        final int pt = Prefs.proxyTypeChosen(c); final String[] kinds = {"Off", "SOCKS5", "HTTP"};
+        TextView vP = val(); vP.setText(kinds[pt < 0 || pt > 2 ? 0 : pt]);
+        View type = row("Proxy", "Peers, trackers and updates go through it", vP, new View.OnClickListener() { public void onClick(View v) {
+            HomeAppearance.Dlg.choice(a, "Proxy", kinds, pt, new HomeAppearance.Dlg.IntCb() { public void on(int w) { Prefs.setProxy(c, "proxyType", w); reopen(); } }); } });
+        if (pt <= 0) subBody.addView(group(type));
+        else {
+            TextView vH = val(), vO = val(), vU = val(), vW = val(); boolean none = Prefs.proxyHost(c).length() == 0;
+            vH.setText(none ? "Not set" : Prefs.proxyHost(c)); if (none) vH.setTextColor(MainActivity.AMB); vO.setText(String.valueOf(Prefs.proxyPort(c)));
+            vU.setText(Prefs.proxyUser(c).length() == 0 ? "None" : Prefs.proxyUser(c)); vW.setText(Prefs.proxyPass(c).length() == 0 ? "None" : "Saved");
+            subBody.addView(group(type,
+                row("Server", "Name or address. The proxy starts once this is set.", vH, proxyText("Proxy server", "proxyHost", "proxy.example or 192.168.1.5", android.text.InputType.TYPE_TEXT_VARIATION_URI)),
+                row("Port", null, vO, new View.OnClickListener() { public void onClick(View v) { askNumber("Proxy port", Prefs.proxyPort(c), 1, 65535, 1, "1 to 65535", null, new Num() { public void set(int n) { Prefs.setProxy(c, "proxyPort", n); } }); } }),
+                row("User name", "Only if the proxy asks for one", vU, proxyText("User name", "proxyUser", "Optional", android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)),
+                row("Password", "Stays on this phone. Not part of a backup.", vW, proxyText("Password", "proxyPass", "Optional", android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD))));
+        }
+        subBody.addView(note("With a proxy on, BITTI uses only the proxy: no DHT, no UDP trackers, no browser peers and no incoming connections. Expect fewer peers."));
+
+        subBody.addView(section("BITTI's own requests"));
+        subBody.addView(group(
+            switchRow("Offline mode", "BITTI itself asks nobody anything: no update check, tracker lists, public DNS or magnet cache. Torrents still work.", Prefs.offline(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setOffline(c, on); } }),
+            switchRow("Public DNS as a backup", "When your phone cannot look up a tracker, ask Cloudflare, Google or Quad9. Never used with a VPN lock or proxy.", Prefs.dnsFallback(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setDnsFallback(c, on); } })));
+    }
+    private View.OnClickListener proxyText(final String title, final String key, final String hint, final int type) {
+        return new View.OnClickListener() { public void onClick(View v) {
+            HomeAppearance.Dlg.text(a, title, hint, key.equals("proxyPass") ? "" : Prefs.p(c).getString(key, ""), android.text.InputType.TYPE_CLASS_TEXT | type, "Clear", new Runnable() { public void run() { Prefs.setProxy(c, key, ""); reopen(); } },
+                new HomeAppearance.Dlg.TextCb() { public void on(String s) { Prefs.setProxy(c, key, s == null ? "" : s); reopen(); } }); } };
     }
 
     private void power() {
@@ -460,7 +490,7 @@ final class HomeSettings {
         try { int[] n = BittiService.counts(); sb.append("Torrents: ").append(n[0]).append(" total, ").append(n[1]).append(" downloading, ").append(n[2]).append(" seeding, ").append(n[3]).append(" paused, ").append(n[4]).append(" errors; connected seeds ").append(n[5]).append(", peers ").append(n[6]).append('\n'); } catch (Throwable ignored) { }
         sb.append("Settings: dl ").append(limit(Prefs.dl(c))).append(", ul ").append(limit(Prefs.ul(c))).append(", active ").append(Prefs.maxActive(c))
           .append(", wifiOnly ").append(Prefs.wifiOnly(c)).append(", dht ").append(Prefs.dht(c)).append(", encryptPrefer ").append(Prefs.encrypt(c)).append(", lsd ").append(Prefs.lsd(c))
-          .append(", turtle ").append(Prefs.turtle(c)).append(", vpnGuard ").append(Prefs.vpnGuard(c)).append(", chargingOnly ").append(Prefs.chargingOnly(c))
+          .append(", turtle ").append(Prefs.turtle(c)).append(", vpnGuard ").append(Prefs.vpnGuard(c)).append(", vpnLock ").append(Prefs.vpnBind(c)).append(", proxy ").append(Prefs.proxyType(c)).append(", offline ").append(Prefs.offline(c)).append(", chargingOnly ").append(Prefs.chargingOnly(c))
           .append(", lowBattery ").append(Prefs.pauseLowBattery(c)).append(", schedule ").append(Prefs.scheduleEnabled(c)).append(", minFreeMb ").append(Prefs.minFreeMb(c)).append('\n');
         sb.append("Network: publicTrackers ").append(HomeAppearance.Store.engBool(c, "addPublicTrackers", true)).append(", peersPerTorrent ").append(Prefs.maxPeers(c) > 0 ? String.valueOf(Prefs.maxPeers(c)) : "default")
           .append(", peersOverall ").append(Prefs.maxPeersGlobal(c) > 0 ? String.valueOf(Prefs.maxPeersGlobal(c)) : "default")

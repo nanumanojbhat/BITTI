@@ -351,6 +351,7 @@ static void DrawSettings(float W, float H) {
         Label(x, y, hw, L"Connections per torrent"); Label(x + hw + 24, y, hw, L"Connections total", L"max 900"); y += 22;
         Field(2, RW(x, y, hw, 36)); Field(3, RW(x + hw + 24, y, hw, 36)); y += 52;
         Label(x, y, hw, L"Upload slots per torrent"); y += 22; Field(4, RW(x, y, hw, 36));
+        Toggle(x + hw + 24, y - 8, hw, L"Offline mode", L"No update or tracker list lookups", 5, S.XBool("offline", false));
     } else if (M.page == 3) {
         float hw = (w - 24) / 2;
         Label(x, y, hw, L"Active downloads", L"0 = no limit"); Label(x + hw + 24, y, hw, L"Seed until ratio", L"0 = forever"); y += 22;
@@ -850,7 +851,7 @@ void ModalClick(const Hit& h) {
             if (M.page == 0 && h.a == 33) S.XSet("fake_guard", S.XBool("fake_guard", true) ? 0 : 1);
             if (M.page == 0) { if (h.a == 1) S.askOnAdd = !S.askOnAdd; if (h.a == 2) S.startPaused = !S.startPaused; if (h.a == 3) S.notify = !S.notify; if (h.a == 4) S.trayOnClose = !S.trayOnClose; if (h.a == 5) S.preventSleep = !S.preventSleep; if (h.a == 6) S.motw = !S.motw; }
             if (M.page == 1 && h.a == 7) S.schedEnabled = !S.schedEnabled;
-            if (M.page == 2) { if (h.a == 1) S.upnp = !S.upnp; if (h.a == 2) S.dht = !S.dht; if (h.a == 3) S.pex = !S.pex; if (h.a == 4) S.utp = !S.utp; }
+            if (M.page == 2) { if (h.a == 1) S.upnp = !S.upnp; if (h.a == 2) S.dht = !S.dht; if (h.a == 3) S.pex = !S.pex; if (h.a == 4) S.utp = !S.utp; if (h.a == 5) S.XSet("offline", S.XBool("offline", false) ? 0 : 1); }
             if (M.page == 4) { if (h.a == 10) S.addPublicTrackers = !S.addPublicTrackers; if (h.a == 11) S.lsd = !S.lsd; if (h.a == 12) S.ipFilter = !S.ipFilter; if (h.a == 13) S.metadataCache = !S.metadataCache; if (h.a == 14) S.natpmp = !S.natpmp; if (h.a == 17) S.XSet("webrtc", S.XBool("webrtc", true) ? 0 : 1); }
             if (M.page == 5 && h.a == 20) S.dataLimitCountUp = !S.dataLimitCountUp;
         } else if (M.kind == M_RSS_RULES) { if (h.a == 1 && M.ruleSel >= 0 && M.ruleSel < (int)M.rules.size()) M.rules[M.ruleSel].enabled = !M.rules[M.ruleSel].enabled; }

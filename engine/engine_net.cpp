@@ -7,7 +7,7 @@
 #include <winhttp.h>
 #endif
 
-struct AnnounceJob { int tid; std::string url; bytes ih; int port; int64_t down, up, left; std::string event; };
+struct AnnounceJob { int tid; std::string url; bytes ih; int port; int64_t down, up, left; std::string event; bool alt = false; };
 
 static thread_local bool t_lan = false; // LAN traffic (UPnP): never proxied or bound
 struct LanScope { bool old; LanScope() : old(t_lan) { t_lan = true; } ~LanScope() { t_lan = old; } };
@@ -203,7 +203,7 @@ static void UdpAnnounce(const AnnounceJob& j, AnnounceResult& r, bool& followV6)
     }
     bool v4 = UdpAnnounceFam(j, r, 4, host, port, dnsFail);
     bool want6 = j.event != "stopped" && WantV6Trackers();
-    if (!v4 && dnsFail && want6) { AnnounceResult r6; r6.tid = r.tid; r6.url = r.url; bool d6; if (UdpAnnounceFam(j, r6, 6, host, port, d6)) { r = r6; return; } } // name has only an AAAA record
+    if (!v4 && dnsFail && want6) { AnnounceResult r6; r6.tid = r.tid; r6.url = r.url; bool d6; r6.alt = r.alt; if (UdpAnnounceFam(j, r6, 6, host, port, d6)) { r = r6; return; } } // name has only an AAAA record
     if (want6) followV6 = true;
 }
 // second step of a dual-stack UDP announce: peers go straight to the torrent (PostExtraPeers); never changes the tracker's status line
@@ -224,11 +224,11 @@ static DWORD WINAPI AnnounceThread(LPVOID) {
         if (g_aq.empty()) { g_aWorkers--; LeaveCriticalSection(&g_acs); return 0; }
         AnnounceJob* j = g_aq.front(); g_aq.pop_front();
         LeaveCriticalSection(&g_acs);
-        AnnounceResult r; r.tid = j->tid; r.url = j->url; r.ok = false; r.interval = 0; r.seeds = r.leechers = -1; bool follow6 = false; u64 t0 = NowMs();
+        AnnounceResult r; r.tid = j->tid; r.url = j->url; r.alt = j->alt; r.ok = false; r.interval = 0; r.seeds = r.leechers = -1; bool follow6 = false; u64 t0 = NowMs();
         if (j->url.compare(0, 6, "udp://") == 0) UdpAnnounce(*j, r, follow6); else HttpAnnounce(*j, r);
-        if (j->event != "stopped") { if (r.ok) { g_diag.trkOk++; (j->url.compare(0, 6, "udp://") == 0 ? g_diag.trkUdpOk : g_diag.trkHttpOk)++; g_diag.trkPeers += (int)r.peers.size(); } else g_diag.trkFail++; TrackerHealthNote(j->url, r.ok, (int)(NowMs() - t0)); }
+        if (j->event != "stopped") { if (r.ok) { g_diag.trkOk++; (j->url.compare(0, 6, "udp://") == 0 ? g_diag.trkUdpOk : g_diag.trkHttpOk)++; g_diag.trkPeers += (int)r.peers.size(); } else g_diag.trkFail++; if (!j->alt) TrackerHealthNote(j->url, r.ok, (int)(NowMs() - t0)); }
         if (j->event != "stopped" && g_running) PostAnnounceResult(r);
-        if (follow6 && g_running) UdpAnnounceV6Follow(*j);
+        if (follow6 && g_running && !j->alt) UdpAnnounceV6Follow(*j);
         delete j;
     }
 }
@@ -242,7 +242,9 @@ void StartAnnounce(Torrent* t, int idx, const char* event) {
     j->left = left;
     if (!g_acsInit) { InitializeCriticalSection(&g_acs); g_acsInit = true; } // first call happens on the engine thread / under g_cs
     EnterCriticalSection(&g_acs);
+    AnnounceJob* j2 = nullptr; if (t->hyb.size() == 32 && !t->isPrivate && !t->trackers[idx].tail) { j2 = new AnnounceJob(*j); j2->ih = t->hyb.substr(0, 20); j2->alt = true; } // hybrid: the same tracker, the v2 swarm
     if (j->event == "stopped") g_aq.push_front(j); else g_aq.push_back(j);
+    if (j2) { if (j2->event == "stopped") g_aq.push_front(j2); else g_aq.push_back(j2); }
     bool spawn = g_aWorkers < MAX_ANNOUNCE_THREADS; if (spawn) g_aWorkers++;
     LeaveCriticalSection(&g_acs);
     if (spawn) {

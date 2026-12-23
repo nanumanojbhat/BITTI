@@ -12,6 +12,10 @@ jobs:
       - run: RTC_DIR=/tmp/rtc-linux bash tests/engine/build_native.sh
       - run: build/linux/unit
       - run: sudo python3 tests/engine/test_swarm.py build/linux/bittid   # root: one test plugs in a pretend drive under /mnt
+      - name: Hybrid torrents against libtorrent
+        run: pip install -q libtorrent && python3 tests/engine/test_hybrid.py build/linux/bittid
+      - name: VPN drop, VPN reconnect and proxies, every packet counted
+        run: sudo python3 tests/engine/test_network.py build/linux/bittid
       - name: Real WebTorrent in a real Chromium
         run: |
           mkdir /tmp/wt && cd /tmp/wt && npm init -y >/dev/null && npm i webtorrent@3 bittorrent-tracker@11 && cd - && pip install -q playwright && playwright install --with-deps chromium
@@ -45,6 +49,9 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.X, $b.Y, 0, 0, $m.Size); New-Item -ItemType Directory -Force shots | Out-Null; $m.Save("$PWD\shots\$n.png") }
           $setup = (Get-ChildItem w -Recurse -Filter BITTI-Setup.exe).FullName
+          # what File Explorer shows: it must be BITTI's picture (a green tile low on the right), not the blank default
+          Copy-Item $setup BITTI-Setup-look.exe; foreach ($f in $setup, "$PWD\BITTI-Setup-look.exe") { $i = [Drawing.Icon]::ExtractAssociatedIcon($f).ToBitmap(); $g = $i.GetPixel(23, 23); "icon $($i.Width)x$($i.Height) tile $g"; if ($g.G -lt 150 -or $g.R -gt 140) { throw 'the setup has no BITTI icon' } }
+          Start-Process explorer.exe $PWD; Start-Sleep 6; Shot explorer
           $p = Start-Process $setup -PassThru; Start-Sleep 5; Shot setup; Stop-Process $p -Force; Start-Sleep 1
           $p = Start-Process $setup -ArgumentList '/S','/firewall' -PassThru -Wait; "setup exit code $($p.ExitCode)"; if ($p.ExitCode -ne 0) { exit 1 }
           $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*'; $k | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, URLInfoAbout

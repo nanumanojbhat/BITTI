@@ -114,6 +114,7 @@ static DWORD WINAPI ResolveHostThread(LPVOID arg) {
     return 0;
 }
 static void StartResolve() {
+    if (!NetUdpAllowed() || NetBlocked()) return; // no DHT behind a strict proxy or a closed kill switch, so no name lookups for it either
     g_resolving = true; g_lastResolve = NowMs(); g_resolve6 = g_have6;
     int n = 0; for (int i = 0; kBootHosts[i][0]; i++) n++;
     g_resolvers = n;
@@ -255,6 +256,7 @@ bool DhtScrapeStart(Torrent* t) { if (!t->hasMeta && t->ih.size() != 20) return 
 bool DhtGetPeers(Torrent* t) {
     auto it = g_store.find(t->ih); // peers that announced to us directly
     if (it != g_store.end()) { std::vector<Addr> v; for (auto& e : it->second) v.push_back(e.first); AddPeersToTorrent(t, v, 2); }
+    if (t->hyb.size() == 32) { bytes h2 = t->hyb.substr(0, 20); auto i2 = g_store.find(h2); if (i2 != g_store.end()) { std::vector<Addr> v; for (auto& e : i2->second) v.push_back(e.first); AddPeersAlt(t, v, 2); } StartLookup(h2, t->id, false); } // hybrid: the v2 swarm too
     return StartLookup(t->ih, t->id, false);
 }
 static std::string IpStr(const bytes& ip) { char b[64] = {}; if (ip.size() == 4) inet_ntop(AF_INET, (void*)ip.data(), b, sizeof b); else if (ip.size() == 16) inet_ntop(AF_INET6, (void*)ip.data(), b, sizeof b); return b; }
@@ -345,7 +347,7 @@ void DhtOnPacket(const char* data, int len, const Addr& from) {
         if (const BVal* vals = r->get("values")) {
             std::vector<Addr> peers;
             for (auto& v : vals->l) if (v.t == BVal::STR && v.s.size() == 6) peers.push_back(Addr::Compact(v.s.data())); else if (v.t == BVal::STR && v.s.size() == 18) peers.push_back(Addr::Compact6(v.s.data()));
-            if (!L.findNode) if (Torrent* tt = FindTorrent(L.tid)) { if (!L.scrape) { AddPeersToTorrent(tt, peers, 2); g_diag.dhtPeers += (int)peers.size(); } L.peersFound += (int)peers.size(); g_dhtPeersFound += (int64_t)peers.size(); }
+            if (!L.findNode) if (Torrent* tt = FindTorrent(L.tid)) { if (!L.scrape) { if (L.target != tt->ih && IhIs(tt, L.target)) AddPeersAlt(tt, peers, 2); else AddPeersToTorrent(tt, peers, 2); g_diag.dhtPeers += (int)peers.size(); } L.peersFound += (int)peers.size(); g_dhtPeersFound += (int64_t)peers.size(); }
         }
         StepLookup(li);
     }

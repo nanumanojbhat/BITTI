@@ -11,6 +11,7 @@
 //   parcels       hash-checked exchange of missing pieces as a file, with no connection between the two people
 #include "internal.h"
 #include <cmath>
+#include <ctime>
 static const u64 FULL_FRESH = 30 * 60000ULL;
 
 // ============================================================== volumes: presence and free space, probed off the engine thread (a dead share can block for seconds)
@@ -98,6 +99,11 @@ void SpeedSample(Torrent* t) {
     uint8_t c = (uint8_t)CoreSpeedCause(t);
     if (t->spd.size() < 300) t->spd.push_back(c); else { t->spd[t->spdPos % 300] = c; t->spdPos++; }
 }
+// only a hint, and only after long enough: a quiet swarm also has nobody knocking
+static bool PortLooksClosed(Torrent* t) {
+    u64 wait = (u64)TuneInt("portHintSecs", 600, 5, 86400) * 1000; int live = 0; for (auto p : t->peers) if (p->handshook && !p->dead) live++;
+    return !CoreIncomingSeen() && NetIncomingAllowed() && !NetBlocked() && NetworkUp() && live < 10 && t->activeSince && NowMs() - t->activeSince > wait;
+}
 void SpeedDoctorOf(Torrent* t, SpeedDoctor& d) {
     int n[8] = {}; for (auto c : t->spd) if (c < 8) n[c]++;
     d.samples = (int)t->spd.size(); if (d.samples < 30) { d.text = t->state == TS_DOWNLOADING ? L"Measuring. An answer needs 30 seconds of data." : L""; return; }
@@ -107,63 +113,81 @@ void SpeedDoctorOf(Torrent* t, SpeedDoctor& d) {
     wchar_t b[64]; swprintf(b, 64, d.samples >= 290 ? L"%d%% of the last 5 minutes: " : L"%d%% of the time so far: ", pct); d.text = b; d.text += kCauseText[v[0].second]; d.text += L".";
     if (v.size() > 1 && d.shares[1].second >= 10) { swprintf(b, 64, L" %d%%: ", d.shares[1].second); d.text += b; d.text += kCauseText[v[1].second]; d.text += L"."; }
     d.action = v[0].second == 1 ? L"raise_limit" : v[0].second == 2 ? L"check_disk" : v[0].second >= 3 && v[0].second <= 5 ? L"find_peers" : L"";
-    if (!n[1] && !n[2]) d.text += L" Nothing on this device is holding it back.";
+    bool port = v[0].second >= 3 && v[0].second <= 6 && PortLooksClosed(t);
+    if (port) { d.text += L" Nobody has been able to connect to you so far, so your port may be closed."; if (d.action.empty() || d.action == L"find_peers") d.action = L"check_port"; }
+    else if (!n[1] && !n[2]) d.text += L" Nothing on this device is holding it back.";
 }
 bool eng::GetSpeedDoctor(int id, SpeedDoctor& d) { Lock l; for (auto t : g_torrents) if (t->id == id && !t->removeReq) { SpeedDoctorOf(t, d); return true; } return false; }
 
 // ============================================================== swarm diary
-struct Diary { int obs[24] = {}, full[24] = {}; std::vector<int> days; int curHour = -1; bool curFull = false; bool dirty = false, loaded = false; };
+// 96 quarter-hour slots in UTC, so a move to another time zone (or India's +5:30) never shifts what was learned; only the sentence is in local time
+static const int SLOTS = 96;
+struct Diary { int obs[SLOTS] = {}, full[SLOTS] = {}; std::vector<int> days; int curSlot = -1; bool curFull = false; bool loaded = false; };
 static std::map<bytes, Diary> g_diary;
+static int UtcMinute() { return (int)(time(nullptr) % 86400 / 60); }
+static int UtcOffsetMin() { SYSTEMTIME s; GetLocalTime(&s); int d = s.wHour * 60 + s.wMinute - UtcMinute(); d = (d + 2880 + 7) / 15 * 15 % 1440; return d > 840 ? d - 1440 : d; } // rounded to a quarter hour; +14:00 is the largest zone
 static std::wstring DiaryPath(Torrent* t) { return g_dataDir + L"\\torrents\\" + FromUtf8(ToHex(t->ih)) + L".diary"; }
+// diaries written before 2.1.2 hold 24 local hours; one watched hour becomes its four quarters
+void DiaryFromHours(const int o24[24], const int f24[24], int off, int obs[SLOTS], int full[SLOTS]) {
+    for (int i = 0; i < SLOTS; i++) obs[i] = full[i] = 0;
+    for (int h = 0; h < 24; h++) for (int q = 0; q < 4; q++) { int s = ((h * 60 + q * 15 - off) % 1440 + 1440) % 1440 / 15; obs[s] += o24[h]; full[s] += f24[h]; }
+}
+static bool ReadCounts(const BVal* l, int* out, int n) { if (!l || l->t != BVal::LIST || (int)l->l.size() != n) return false; for (int i = 0; i < n; i++) out[i] = (int)std::max<int64_t>(0, std::min<int64_t>(100000, l->l[i].i)); return true; }
 static Diary& DiaryOf(Torrent* t) {
     Diary& d = g_diary[t->ih]; if (d.loaded) return d; d.loaded = true; bytes raw; BVal v;
     if (ReadWholeFile(DiaryPath(t), raw) && BDecode(raw, v) && v.t == BVal::DICT) {
-        const BVal *o = v.get("o"), *f = v.get("f"), *dy = v.get("d");
-        if (o && f && o->t == BVal::LIST && f->t == BVal::LIST && o->l.size() == 24 && f->l.size() == 24) for (int i = 0; i < 24; i++) { d.obs[i] = (int)std::max<int64_t>(0, std::min<int64_t>(100000, o->l[i].i)); d.full[i] = (int)std::max<int64_t>(0, std::min<int64_t>(d.obs[i], f->l[i].i)); }
+        int o[24], f[24]; const BVal* dy = v.get("d");
+        if (!(ReadCounts(v.get("oq"), d.obs, SLOTS) && ReadCounts(v.get("fq"), d.full, SLOTS)) && ReadCounts(v.get("o"), o, 24) && ReadCounts(v.get("f"), f, 24)) DiaryFromHours(o, f, UtcOffsetMin(), d.obs, d.full);
+        for (int i = 0; i < SLOTS; i++) d.full[i] = std::min(d.full[i], d.obs[i]);
         if (dy && dy->t == BVal::LIST) for (auto& x : dy->l) if (d.days.size() < 60) d.days.push_back((int)x.i);
     }
     return d;
 }
 static void DiarySave(Torrent* t, Diary& d) {
-    BVal v = BVal::Dict(), o = BVal::List(), f = BVal::List(), dy = BVal::List(); for (int i = 0; i < 24; i++) { o.l.push_back(BVal::Int(d.obs[i])); f.l.push_back(BVal::Int(d.full[i])); } for (int x : d.days) dy.l.push_back(BVal::Int(x));
-    v["o"] = o; v["f"] = f; v["d"] = dy; WriteWholeFileAtomic(DiaryPath(t), BEncode(v)); d.dirty = false;
+    BVal v = BVal::Dict(), o = BVal::List(), f = BVal::List(), dy = BVal::List(); for (int i = 0; i < SLOTS; i++) { o.l.push_back(BVal::Int(d.obs[i])); f.l.push_back(BVal::Int(d.full[i])); } for (int x : d.days) dy.l.push_back(BVal::Int(x));
+    v["oq"] = o; v["fq"] = f; v["d"] = dy; WriteWholeFileAtomic(DiaryPath(t), BEncode(v));
 }
 // pure function (unit tested): what the counts say, in one sentence. "" = not enough data to claim anything
-std::wstring DiaryForecast(const int obs[24], const int full[24], int days, int hourNow) {
-    int O = 0, F = 0; for (int i = 0; i < 24; i++) { O += obs[i]; F += full[i]; }
-    if (days < 3 || O < 24) return L"";
-    wchar_t b[220]; double all = (double)F / O;
-    if (F == 0) { swprintf(b, 220, L"No full copy seen in %d hours watched on %d days.", O, days); return b; }
-    if (all >= 0.9) { swprintf(b, 220, L"A full copy was online in %d of %d hours watched: almost always.", F, O); return b; }
+std::wstring DiaryForecast(const int obs[SLOTS], const int full[SLOTS], int days, int utcMinNow, int off) {
+    int O = 0, F = 0; for (int i = 0; i < SLOTS; i++) { O += obs[i]; F += full[i]; }
+    if (days < 3 || O < 96) return L"";
+    auto hrs = [](int quarters) { return (quarters + 2) / 4; }; wchar_t b[220]; double all = (double)F / O;
+    if (F == 0) { swprintf(b, 220, L"No full copy seen in %d hours watched on %d days.", hrs(O), days); return b; }
+    if (all >= 0.9) { swprintf(b, 220, L"A full copy was online in %d of %d hours watched: almost always.", hrs(F), hrs(O)); return b; }
     int best = -1; double br = -1; int bo = 0, bf = 0;
-    for (int s = 0; s < 24; s++) { int o = 0, f = 0; for (int k = 0; k < 4; k++) { o += obs[(s + k) % 24]; f += full[(s + k) % 24]; } if (o < 6) continue; double r = (f + 0.5) / (o + 1.0); if (r > br + 1e-9) { br = r; best = s; bo = o; bf = f; } }
-    if (best < 0 || br - all < 0.2) { swprintf(b, 220, L"A full copy was online in %d of %d hours watched, with no clear pattern.", F, O); return b; }
-    bool in = ((hourNow - best + 24) % 24) < 4; int in_h = (best - hourNow + 24) % 24;
-    swprintf(b, 220, L"A full copy was online in %d of %d hours watched between %02d:00 and %02d:00. ", bf, bo, best, (best + 4) % 24); std::wstring r = b;
-    if (in) r += L"That window is open now."; else { swprintf(b, 220, L"Next window in about %d hour%ls.", in_h, in_h == 1 ? L"" : L"s"); r += b; }
-    return r;
+    for (int s = 0; s < SLOTS; s++) { // a 4-hour window; quarters never watched say nothing, and at least half of the window must have been watched
+        int o = 0, f = 0, seen = 0; for (int k = 0; k < 16; k++) { int i = (s + k) % SLOTS; o += obs[i]; f += full[i]; seen += obs[i] > 0; }
+        if (o < 24 || seen < 8) continue; double r = (f / 4.0 + 0.5) / (o / 4.0 + 1.0); if (r > br + 1e-9) { br = r; best = s; bo = o; bf = f; }
+    }
+    if (best < 0 || br - all < 0.2) { swprintf(b, 220, L"A full copy was online in %d of %d hours watched, with no clear pattern.", hrs(F), hrs(O)); return b; }
+    int wait = (best * 15 - utcMinNow + 1440) % 1440, from = ((best * 15 + off) % 1440 + 1440) % 1440, to = (from + 240) % 1440; bool in = (utcMinNow - best * 15 + 1440) % 1440 < 240;
+    swprintf(b, 220, L"A full copy was online in %d of %d hours watched between %02d:%02d and %02d:%02d. ", hrs(bf), hrs(bo), from / 60, from % 60, to / 60, to % 60); std::wstring r = b;
+    if (in) return r + L"That window is open now.";
+    int h = (wait + 30) / 60; if (wait < 60) swprintf(b, 220, L"Next window in about %d minutes.", std::max(1, wait)); else swprintf(b, 220, L"Next window in about %d hour%ls.", h, h == 1 ? L"" : L"s");
+    return r + b;
 }
-static int DayNo(const SYSTEMTIME& s) { return s.wYear * 10000 + s.wMonth * 100 + s.wDay; }
-static void DiaryTick(Torrent* t, const SYSTEMTIME& st) {
-    if (t->isPrivate || !(t->state == TS_DOWNLOADING || t->state == TS_SEEDING)) return; // only hours in which this app was really looking
-    Diary& d = DiaryOf(t); bool full = t->fullSeenAt && NowMs() - t->fullSeenAt < 600000;
+static void DiaryTick(Torrent* t, int utcMin) {
+    if (t->isPrivate || !(t->state == TS_DOWNLOADING || t->state == TS_SEEDING)) return; // only time in which this app was really looking
+    Diary& d = DiaryOf(t); bool full = t->fullSeenAt && NowMs() - t->fullSeenAt < 600000; int s = utcMin / 15;
     if (!full && t->state == TS_DOWNLOADING && t->insReach >= 1.0) full = true;
-    if (d.curHour != st.wHour) {
-        d.curHour = st.wHour; d.curFull = full; d.obs[st.wHour]++; if (full) d.full[st.wHour]++;
-        int dn = DayNo(st); if (std::find(d.days.begin(), d.days.end(), dn) == d.days.end()) { d.days.push_back(dn); if (d.days.size() > 60) d.days.erase(d.days.begin()); }
+    if (d.curSlot != s) {
+        d.curSlot = s; d.curFull = full; d.obs[s]++; if (full) d.full[s]++;
+        int dn = (int)(time(nullptr) / 86400); if (std::find(d.days.begin(), d.days.end(), dn) == d.days.end()) { d.days.push_back(dn); if (d.days.size() > 60) d.days.erase(d.days.begin()); }
         DiarySave(t, d);
-    } else if (full && !d.curFull) { d.curFull = true; d.full[st.wHour]++; DiarySave(t, d); }
+    } else if (full && !d.curFull) { d.curFull = true; d.full[s]++; DiarySave(t, d); }
 }
-std::wstring DiaryText(Torrent* t) { if (t->isPrivate) return L""; Diary& d = DiaryOf(t); SYSTEMTIME st; GetLocalTime(&st); return DiaryForecast(d.obs, d.full, (int)d.days.size(), st.wHour); }
+std::wstring DiaryText(Torrent* t) { if (t->isPrivate) return L""; Diary& d = DiaryOf(t); return DiaryForecast(d.obs, d.full, (int)d.days.size(), UtcMinute(), UtcOffsetMin()); }
 
 // ============================================================== last copy
+// pure function (unit tested): the other people together hold every piece, so the torrent survives without us
+bool OthersHoldAll(const std::vector<int>& avail) { if (avail.empty()) return false; for (int a : avail) if (a <= 0) return false; return true; }
 bool eng::LastCopyWarning(int id, std::wstring& text) {
     Lock l; for (auto t : g_torrents) if (t->id == id && !t->removeReq) {
         text.clear(); if (!t->hasMeta || t->haveCnt == 0 || !(t->state == TS_SEEDING || t->state == TS_DOWNLOADING)) return false;
         int seeds = 0, leech = 0, trS = -1, trL = 0; for (auto p : t->peers) if (p->handshook && !p->dead) { if (p->seed) seeds++; else leech++; }
         for (auto& tr : t->trackers) { trS = std::max(trS, tr.seeds); trL = std::max(trL, tr.leechers); }
         bool complete = CoreIsComplete(t); int waiting = std::max(leech, trL);
-        if (seeds || (t->fullSeenAt && NowMs() - t->fullSeenAt < FULL_FRESH) || trS > (complete ? 1 : 0) || waiting <= 0) return false;
+        if (seeds || (t->fullSeenAt && NowMs() - t->fullSeenAt < FULL_FRESH) || trS > (complete ? 1 : 0) || waiting <= 0 || OthersHoldAll(t->avail)) return false;
         wchar_t b[240];
         if (complete) swprintf(b, 240, L"No other full copy has been seen. %d %ls still downloading this. If you leave now, they may never finish.", waiting, waiting == 1 ? L"person is" : L"people are");
         else { int u = 0; for (int i = 0; i < t->numPieces; i++) if (t->have[i] && t->avail[i] <= 0) u++; if (!u || !leech) return false; swprintf(b, 240, L"You hold %d %ls that nobody connected to you has.", u, u == 1 ? L"piece" : L"pieces"); }
@@ -173,22 +197,26 @@ bool eng::LastCopyWarning(int id, std::wstring& text) {
 }
 
 // ============================================================== fake guard
-static std::wstring ExtOf(const std::wstring& p) { size_t s = p.find_last_of(L"\\/"), d = p.rfind(L'.'); if (d == std::wstring::npos || (s != std::wstring::npos && d < s)) return L""; std::wstring e = p.substr(d + 1); for (auto& c : e) c = towlower(c); return e; }
+static std::wstring Trimmed(std::wstring p) { while (!p.empty() && (p.back() == L'.' || p.back() == L' ')) p.pop_back(); return p; } // Windows drops these, so "film.exe. " is film.exe
+static std::wstring ExtOf(const std::wstring& p0) { std::wstring p = Trimmed(p0); size_t s = p.find_last_of(L"\\/"), d = p.rfind(L'.'); if (d == std::wstring::npos || (s != std::wstring::npos && d < s)) return L""; std::wstring e = p.substr(d + 1); for (auto& c : e) c = towlower(c); return e; }
 static bool IsIn(const std::wstring& e, const wchar_t* list) { return !e.empty() && (std::wstring(L"|") + list + L"|").find(L"|" + e + L"|") != std::wstring::npos; }
-static const wchar_t* const MEDIA = L"mkv|mp4|m4v|mov|avi|webm|wmv|flv|ts|m2ts|mpg|mpeg|mp3|flac|m4a|ogg|opus|wav|aac|pdf|epub|jpg|jpeg|png|gif";
+static const wchar_t* const MEDIA = L"mkv|mp4|m4v|mov|avi|webm|wmv|flv|ts|m2ts|mpg|mpeg|mp3|flac|m4a|ogg|opus|wav|aac|pdf|epub|jpg|jpeg|png|gif|webp";
 static const wchar_t* const RISKY = L"exe|scr|lnk|pif|com|bat|cmd|vbs|vbe|js|jse|wsf|hta|msi|ps1|cpl|jar|apk";
 // pure function (unit tested): 0 cannot tell, 1 looks right, 2 looks wrong, 3 a program or archive dressed up as media
 int HeadCheck(const std::wstring& ext, const uint8_t* h, size_t n, std::wstring& what) {
     if (n < 16 || !IsIn(ext, MEDIA)) return 0;
     auto at = [&](size_t o, const char* s, size_t k) { return n >= o + k && memcmp(h + o, s, k) == 0; };
     if (at(0, "MZ", 2) || at(0, "\x7f" "ELF", 4)) { what = L"a program"; return 3; }
+    if (at(0, "\xCF\xFA\xED\xFE", 4) || at(0, "\xCE\xFA\xED\xFE", 4) || at(0, "\xFE\xED\xFA\xCF", 4) || at(0, "\xFE\xED\xFA\xCE", 4) || at(0, "\xCA\xFE\xBA\xBE", 4)) { what = L"a program"; return 3; } // Mac program or Java class
+    if (at(0, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8)) { what = L"an installer or Office document"; return 3; } // MSI, old Office
+    if (at(0, "#!", 2) || at(0, "@echo off", 9)) { what = L"a script"; return 3; }
     if (at(0, "\x4c\0\0\0\x01\x14\x02\0", 8)) { what = L"a Windows shortcut"; return 3; }
     if (at(0, "Rar!", 4) || at(0, "7z\xBC\xAF\x27\x1C", 6)) { what = L"a packed archive"; return 3; }
     if (at(0, "PK\x03\x04", 4) && ext != L"epub") { what = L"a packed archive"; return 3; }
     bool all0 = true; for (size_t i = 0; i < n; i++) if (h[i]) { all0 = false; break; } if (all0) { what = L"empty data"; return 2; }
     bool id3 = at(0, "ID3", 3), mpa = h[0] == 0xFF && (h[1] & 0xE0) == 0xE0, ftyp = at(4, "ftyp", 4) || at(4, "moov", 4) || at(4, "mdat", 4) || at(4, "wide", 4) || at(4, "free", 4) || at(4, "skip", 4), ebml = at(0, "\x1A\x45\xDF\xA3", 4), riff = at(0, "RIFF", 4), ogg = at(0, "OggS", 4), asf = at(0, "\x30\x26\xB2\x75", 4), flv = at(0, "FLV", 3), ts = h[0] == 0x47 || h[4] == 0x47, mpg = at(0, "\0\0\x01", 3), pdf = at(0, "%PDF", 4);
     bool vid = ftyp || ebml || riff || ogg || asf || flv || ts || mpg;
-    bool ok = IsIn(ext, L"mkv|mp4|m4v|mov|avi|webm|wmv|flv|ts|m2ts|mpg|mpeg") ? vid : IsIn(ext, L"mp3|flac|m4a|ogg|opus|wav|aac") ? id3 || mpa || ftyp || riff || ogg || at(0, "fLaC", 4) || ebml || at(0, "ADIF", 4) : ext == L"pdf" ? pdf : ext == L"epub" ? at(0, "PK", 2) : ext == L"png" ? at(0, "\x89PNG", 4) : ext == L"gif" ? at(0, "GIF8", 4) : at(0, "\xFF\xD8", 2);
+    bool ok = IsIn(ext, L"mkv|mp4|m4v|mov|avi|webm|wmv|flv|ts|m2ts|mpg|mpeg") ? vid : IsIn(ext, L"mp3|flac|m4a|ogg|opus|wav|aac") ? id3 || mpa || ftyp || riff || ogg || at(0, "fLaC", 4) || ebml || at(0, "ADIF", 4) : ext == L"pdf" ? pdf : ext == L"epub" ? at(0, "PK", 2) : at(0, "\x89PNG", 4) || at(0, "GIF8", 4) || at(0, "\xFF\xD8", 2) || (riff && at(8, "WEBP", 4)); // one picture type saved under another's name is harmless
     if (!ok) { what = L"not a normal ." + ext + L" file"; return 2; } return 1;
 }
 static std::wstring Leaf(const std::wstring& p) { size_t s = p.find_last_of(L"\\/"); return s == std::wstring::npos ? p : p.substr(s + 1); }
@@ -200,18 +228,19 @@ void InsightOnMeta(Torrent* t) { // names only: nothing has been downloaded yet
     int big = -1; for (int i = 0; i < (int)t->files.size(); i++) if (!t->files[i].pad && (big < 0 || t->files[i].len > t->files[big].len)) big = i;
     for (int i = 0; i < (int)t->files.size(); i++) {
         const FileEnt& f = t->files[i]; if (f.pad || f.prio <= 0) continue; std::wstring e = ExtOf(f.path); if (!IsIn(e, RISKY)) continue;
-        std::wstring in = ExtOf(f.path.substr(0, f.path.size() - e.size() - 1)); (void)big;
+        std::wstring q = Trimmed(f.path), in = ExtOf(q.substr(0, q.size() - e.size() - 1)); (void)big;
         if (IsIn(in, MEDIA)) { Reality(t, 3, Leaf(f.path) + L" is a program with a media name."); return; } // film.mkv.exe
     }
 }
 void InsightPieceData(Torrent* t, int idx, const std::vector<uint8_t>& d) { // before the hash check: only remember the bytes
-    int64_t a = (int64_t)idx * t->pieceLen; for (int i = 0; i < (int)t->files.size(); i++) { const FileEnt& f = t->files[i]; if (f.pad || f.len < 65536 || f.off < a || f.off + 64 > a + (int64_t)d.size() || !IsIn(ExtOf(f.path), MEDIA)) continue; t->heads[i] = bytes((const char*)&d[(size_t)(f.off - a)], 64); }
+    int64_t a = (int64_t)idx * t->pieceLen; for (int i = 0; i < (int)t->files.size(); i++) { const FileEnt& f = t->files[i]; if (f.pad || f.off < a || f.off >= a + (int64_t)d.size()) continue; int64_t n = std::min<int64_t>(std::min<int64_t>(64, f.len), a + (int64_t)d.size() - f.off); if (n < 16 || !IsIn(ExtOf(f.path), MEDIA)) continue; t->heads[i] = bytes((const char*)&d[(size_t)(f.off - a)], (size_t)n); }
 }
 void InsightPieceOk(Torrent* t, int idx) {
     if (t->heads.empty()) return;
     for (auto it = t->heads.begin(); it != t->heads.end();) {
         const FileEnt& f = t->files[it->first]; if ((int)(f.off / t->pieceLen) != idx) { ++it; continue; }
         std::wstring what; int v = HeadCheck(ExtOf(f.path), (const uint8_t*)it->second.data(), it->second.size(), what);
+        if (v == 2 && f.len < 65536) v = 0; // a small odd file is not worth a warning; a program in disguise is, at any size
         if (v >= 2) Reality(t, v, Leaf(f.path) + (v == 3 ? L" is really " : L" looks wrong: ") + what + L"."); else if (v == 1 && t->reality == 0) { t->reality = 1; t->realityText = L"First bytes match the file type."; }
         it = t->heads.erase(it);
     }
@@ -220,7 +249,7 @@ void InsightBadPiece(Torrent* t, int idx) { for (auto it = t->heads.begin(); it 
 
 // ============================================================== once per second, engine thread, g_cs held
 void InsightTick(u64) {
-    SYSTEMTIME st; GetLocalTime(&st);
+    int utcMin = UtcMinute();
     for (auto t : g_torrents) {
         if (t->removeReq) continue;
         auto v = g_vol.find(t->saveDir);
@@ -231,7 +260,7 @@ void InsightTick(u64) {
         }
         for (auto p : t->peers) if (p->handshook && !p->dead && p->seed) { t->fullSeenAt = NowMs(); break; }
         if (t->hasMeta && t->state == TS_DOWNLOADING) MapOf(t, false);
-        SpeedSample(t); DiaryTick(t, st);
+        SpeedSample(t); DiaryTick(t, utcMin);
     }
 }
 void InsightSnap(Torrent* t, TorrentSnap& s) {

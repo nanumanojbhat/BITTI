@@ -424,6 +424,8 @@ public class BittiService extends Service {
         if (Prefs.maxPeers(this) > 0) { pb.command().add("--max-peers"); pb.command().add(String.valueOf(Prefs.maxPeers(this))); }
         if (Prefs.maxPeersGlobal(this) > 0) { pb.command().add("--max-global"); pb.command().add(String.valueOf(Prefs.maxPeersGlobal(this))); }
         seedDhtFile(data);
+        if (Prefs.vpnBind(this) || Prefs.proxyType(this) > 0) pb.environment().put("BITTI_HOLD", "1");   // nothing leaves until applyPrefs() has named the VPN / proxy
+        if (Prefs.offline(this)) pb.environment().put("BITTI_OFFLINE", "1");
         pb.environment().put("GLIBC_TUNABLES", "glibc.pthread.rseq=0");
         pb.directory(data);
         pb.redirectErrorStream(true);
@@ -516,6 +518,9 @@ public class BittiService extends Service {
         boolean mobile = onMobileOnly(c);
         s.put("webrtc", Prefs.webrtc(c)); s.put("lsd", Prefs.lsd(c)).put("upnp", Prefs.upnp(c) && !mobile).put("natpmp", Prefs.natpmp(c) && !mobile);
         s.put("metadataCache", Prefs.metadataCache(c));                         // UNVERIFIED: the engine key is added by the engine package
+        s.put("bindAdapter", vpnSpec(c)).put("killSwitch", true).put("offline", Prefs.offline(c)).put("dnsFallback", Prefs.dnsFallback(c));
+        s.put("proxyType", Prefs.proxyType(c)).put("proxyHost", Prefs.proxyHost(c)).put("proxyPort", Prefs.proxyPort(c)).put("proxyUser", Prefs.proxyUser(c)).put("proxyPass", Prefs.proxyPass(c))
+         .put("proxyPeers", true).put("proxyTrackers", true).put("proxyStrict", true);
         if (Prefs.maxPeers(c) > 0) s.put("maxPeersPerTorrent", Prefs.maxPeers(c));
         if (Prefs.maxPeersGlobal(c) > 0) s.put("maxPeersGlobal", Prefs.maxPeersGlobal(c));
         Rpc.call("settings.set", s);
@@ -585,7 +590,7 @@ public class BittiService extends Service {
     // ---- policies: VPN guard, Wi-Fi only, schedule, low storage, charger only, low battery.
     // Only torrents this service paused are ever resumed by it, so user-paused torrents stay paused.
     private String computePolicy(JSONArray ls) {
-        if (Prefs.vpnGuard(this) && !vpnUp) return "VPN disconnected";
+        if (Prefs.vpnGuard(this) && !vpnUp || Prefs.vpnBind(this) && vpnNetwork(this) == null) return "VPN disconnected";   // the lock always keeps this pause as its second layer
         try {
             if (Prefs.wifiOnly(this) && !unmeteredAvailable()) return "Waiting for Wi-Fi";
         } catch (Throwable ignored) { }
@@ -809,6 +814,7 @@ public class BittiService extends Service {
             vpnCb = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network n) { onNetworkEvent(true); }
                 @Override public void onLost(Network n) { onNetworkEvent(true); }
+                @Override public void onLinkPropertiesChanged(Network n, android.net.LinkProperties lp) { onNetworkEvent(true); }   // same VPN, new address
                 @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities nc) { onNetworkEvent(false); }
             };
             cm.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN)
@@ -828,6 +834,30 @@ public class BittiService extends Service {
             if (defCb != null) cm.unregisterNetworkCallback(defCb);
         } catch (Throwable ignored) { }
         vpnCb = null; defCb = null;
+    }
+
+    private String lastVpnSpec = "";
+    /** The VPN this app really uses, or null. A VPN that leaves BITTI out (split tunnelling) does not count. */
+    static Network vpnNetwork(Context c) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm.getActiveNetwork(); NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+            return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? n : null;
+        } catch (Throwable t) { return null; }
+    }
+    /** What the engine binds to: "" = lock off, "vpn=" = lock on but no VPN (blocked), else interface#connection=addresses. The connection number changes on every reconnect. */
+    static String vpnSpec(Context c) {
+        if (!Prefs.vpnBind(c)) return "";
+        try {
+            Network n = vpnNetwork(c); if (n == null) return "vpn=";
+            android.net.LinkProperties lp = ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).getLinkProperties(n); if (lp == null) return "vpn=";
+            StringBuilder sb = new StringBuilder();
+            for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+                InetAddress a = la.getAddress(); if (a == null || a.isLinkLocalAddress() || a.isLoopbackAddress()) continue;
+                String h = a.getHostAddress(); int z = h.indexOf('%'); sb.append(sb.length() > 0 ? "," : "").append(z > 0 ? h.substring(0, z) : h);
+            }
+            return (lp.getInterfaceName() == null ? "vpn" : lp.getInterfaceName()) + "#" + n.getNetworkHandle() + "=" + sb;
+        } catch (Throwable t) { return "vpn="; }
     }
 
     private static boolean scanVpn(ConnectivityManager cm) {
@@ -866,6 +896,13 @@ public class BittiService extends Service {
             boolean changed = netBaselined && !sig.equals(lastNetSig);
             lastNetSig = sig; netBaselined = true;
             if (wasVpn != vpnUp) dlog(this, "vpn " + (vpnUp ? "up" : "down"));
+            if (Prefs.vpnBind(this)) {                                     // first of all: the engine drops every old socket and binds to the new address
+                final String spec = vpnSpec(this);
+                if (!spec.equals(lastVpnSpec)) {
+                    lastVpnSpec = spec; changed = true; dlog(this, "vpn lock: " + spec);
+                    if (ready) IO.execute(new Runnable() { public void run() { try { Rpc.call("settings.set", new JSONObject().put("bindAdapter", spec).put("killSwitch", true), 5000); } catch (Throwable t) { dlog(BittiService.this, "vpn lock: " + t); } } });
+                }
+            }
             if (changed || wasVpn != vpnUp) {
                 dlog(this, "network changed: " + sig);
                 if (dns != null) dns.flush();
@@ -1618,6 +1655,10 @@ public class BittiService extends Service {
 
         /** Resolve through the active network so VPN and private DNS apply; fall back to the process default. */
         InetAddress[] resolve(String name) throws Exception {
+            if (Prefs.vpnBind(ctx)) {                             // VPN lock: names are looked up through the VPN or not at all
+                Network v = vpnNetwork(ctx); if (v == null) throw new java.net.UnknownHostException("VPN is not connected");
+                return v.getAllByName(name);
+            }
             try {
                 ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
                 Network n = cm == null ? null : cm.getActiveNetwork();

@@ -115,7 +115,8 @@ bool SameSrc(const sockaddr_storage& a, const sockaddr_storage& b) {
     if (a.ss_family == AF_INET) { const sockaddr_in* x = (const sockaddr_in*)&a; const sockaddr_in* y = (const sockaddr_in*)&b; return x->sin_addr.s_addr == y->sin_addr.s_addr && x->sin_port == y->sin_port; }
     const sockaddr_in6* x = (const sockaddr_in6*)&a; const sockaddr_in6* y = (const sockaddr_in6*)&b; return memcmp(&x->sin6_addr, &y->sin6_addr, 16) == 0 && x->sin6_port == y->sin6_port;
 }
-bool FallbackEnabled() { const char* e = getenv("BITTI_DNS_FALLBACK"); return !(e && e[0] == '0'); }
+std::atomic<bool> g_fallback{true};
+bool FallbackEnabled() { const char* e = getenv("BITTI_DNS_FALLBACK"); return g_fallback && !(e && e[0] == '0'); }
 
 Res ResolveLive(const std::string& name, bool want6) {
     Res out; static std::mt19937 rng((unsigned)time(nullptr) ^ (unsigned)getpid()); static pthread_mutex_t rm = PTHREAD_MUTEX_INITIALIZER;
@@ -138,6 +139,7 @@ Res ResolveLive(const std::string& name, bool want6) {
     for (;;) {
         int64_t now = MonoMs() - t0; int64_t nextEvent = UDP_PHASE_MS;
         for (auto& s : srv) {
+            if (s.kind == 1 && !FallbackEnabled()) continue; // switched off (VPN binding, proxy, offline mode) while this lookup was running
             if (s.sends < s.maxSends) {
                 if (now >= s.nextAt) {
                     sendto(s.fd, qA.data(), qA.size(), 0, (sockaddr*)&s.ss, s.sl);
@@ -251,6 +253,7 @@ void DnsStats(DnsStatsT& s) {
     int64_t now = MonoMs(); pthread_mutex_lock(&g_mu); s.cacheSize = (int)g_cache.size(); s.negCached = 0; for (auto& kv : g_cache) if (kv.second.exp > now && kv.second.r.status != 0) s.negCached++; pthread_mutex_unlock(&g_mu);
 }
 // the network changed (Wi-Fi <-> mobile): failed lookups may succeed now
+void DnsSetFallback(bool on) { g_fallback = on; }
 void DnsFlushNegative() { pthread_mutex_lock(&g_mu); for (auto it = g_cache.begin(); it != g_cache.end();) { if (it->second.r.status != 0) it = g_cache.erase(it); else ++it; } pthread_mutex_unlock(&g_mu); }
 // test hook: resolve through the cache without the addrinfo wrapper
 bool BittiResolveForTest(const char* name, bool want6, std::vector<std::string>& v4, std::vector<std::string>& v6) { return Resolve(name, want6, v4, v6); }

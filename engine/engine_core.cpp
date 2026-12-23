@@ -37,8 +37,8 @@ static const int BLOCK = 16384;
 static void NetReroute();
 
 Torrent* FindTorrent(int id) { for (auto t : g_torrents) if (t->id == id && !t->removeReq) return t; return nullptr; }
-Torrent* FindTorrentIh(const bytes& ih) { for (auto t : g_torrents) if (t->ih == ih && !t->removeReq) return t; return nullptr; }
-static bool BeingRemoved(const bytes& ih) { for (auto t : g_torrents) if (t->ih == ih && t->removeReq) return true; return false; }
+Torrent* FindTorrentIh(const bytes& ih) { for (auto t : g_torrents) if (!t->removeReq && IhIs(t, ih)) return t; return nullptr; }
+static bool BeingRemoved(const bytes& ih) { for (auto t : g_torrents) if (t->removeReq && IhIs(t, ih)) return true; return false; }
 void PostAnnounceResult(const AnnounceResult& r) { EnterCriticalSection(&g_rcs); g_results.push_back(r); LeaveCriticalSection(&g_rcs); }
 static inline bool UtpSockFor(const Addr& a) { return (a.is6 ? g_udp6 : g_udp) != INVALID_SOCKET; }
 bool SendDgram(const char* d, int n, const Addr& to) {
@@ -217,6 +217,7 @@ static bool SetupFromInfo(Torrent* t, const bytes& infoRaw, std::wstring& err) {
     t->infoRaw = infoRaw; t->name = name; t->pieceLen = pl; t->total = off; t->numPieces = np; t->hashes = pure2 ? bytes() : pieces; t->files = files;
     for (size_t i = 0; i < t->files.size() && i < oldPrio.size(); i++) t->files[i].prio = oldPrio[i];
     t->isPrivate = info.num("private") == 1;
+    if (!pure2) { t->hyb.clear(); if (info.num("meta version") == 2 && info.get("file tree")) { uint8_t h[32]; Sha256Bin(infoRaw.data(), infoRaw.size(), h); t->hyb.assign((char*)h, 32); } } // hybrid: computed from the data itself, never trusted from a magnet
     t->have.assign(np, false); t->haveCnt = 0; t->avail.assign(np, 0); ClearParts(t); t->writing.assign(np, 0); t->writingCnt = 0; t->storage.reset();
     t->pickDirty = true; t->pickBuilt = 0; t->privKnown = true;
     ComputePiecePrio(t);
@@ -322,7 +323,7 @@ static bool IsTrackerDefault(Torrent* t, const std::string& url) { for (auto& tr
 static void SaveResume(Torrent* t) {
     FlushPartials(t);
     BVal d = BVal::Dict();
-    d["ih"] = BVal::Str(t->ih); if (!t->ih2.empty()) d["ih2"] = BVal::Str(t->ih2); d["save"] = BVal::Str(ToUtf8(t->saveDir)); d["name"] = BVal::Str(ToUtf8(t->name));
+    d["ih"] = BVal::Str(t->ih); if (!t->ih2.empty()) d["ih2"] = BVal::Str(t->ih2); if (!t->hyb.empty()) d["hy2"] = BVal::Str(t->hyb); d["save"] = BVal::Str(ToUtf8(t->saveDir)); d["name"] = BVal::Str(ToUtf8(t->name));
     d["paused"] = BVal::Int(t->userPaused); d["dl"] = BVal::Int(t->downloaded); d["ul"] = BVal::Int(t->uploaded);
     d["added"] = BVal::Int(t->addedTime); d["completed"] = BVal::Int(t->completedTime); d["active"] = BVal::Int(t->activeSecs);
     d["seq"] = BVal::Int(t->sequential); d["force"] = BVal::Int(t->forceStart); d["cat"] = BVal::Str(ToUtf8(t->category));
@@ -793,11 +794,13 @@ static void OnMetaReady(Torrent* t) {
     CreateEmptyFiles(t);
     SaveResume(t);
 }
+static bool V2MagnetToHybrid(Torrent* t, const bytes& infoRaw);
 static void MetadataComplete(Torrent* t) {
     bytes all; for (auto& s : t->metaPieces) all += s;
     bool hashOk; if (!t->ih2.empty()) { uint8_t h[32]; Sha256Bin(all.data(), all.size(), h); hashOk = memcmp(h, t->ih2.data(), 32) == 0; } else hashOk = Sha1Of(all.data(), all.size()) == t->ih;
     if ((int64_t)all.size() != t->metaSize || !hashOk) { t->metaPieces.clear(); t->metaReqAt.clear(); t->metaSize = 0; return; }
     std::wstring err;
+    if (!V2MagnetToHybrid(t, all)) { t->metaPieces.clear(); t->metaReqAt.clear(); t->metaSize = 0; t->error = L"This torrent is already in the list"; t->state = TS_ERROR; return; }
     if (!SetupFromInfo(t, all, err)) { t->error = L"Metadata: " + err; t->state = TS_ERROR; return; }
     OnMetaReady(t);
 }
@@ -807,7 +810,7 @@ static void OnMetadataMsg(Peer* p, const bytes& payload) {
     BDecoder dec(payload); d = dec.parse(); end = dec.p; if (dec.err || d.t != BVal::DICT) return;
     int type = (int)d.num("msg_type", -1), piece = (int)d.num("piece", -1);
     DBG("metamsg type=%d piece=%d metaSize=%lld pieces=%d", type, piece, (long long)t->metaSize, (int)t->metaPieces.size());
-    if (type == 0 && !p->hsIh.empty()) { if (p->extMeta) { BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(2); r["piece"] = BVal::Int(piece); SendExt(p, p->extMeta, BEncode(r)); } return; }
+    if (type == 0 && ForeignSwarm(p)) { if (p->extMeta) { BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(2); r["piece"] = BVal::Int(piece); SendExt(p, p->extMeta, BEncode(r)); } return; }
     if (type == 0) {
         if (t->hasMeta && piece >= 0 && (int64_t)piece * 16384 < (int64_t)t->infoRaw.size() && p->extMeta) {
             BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(1); r["piece"] = BVal::Int(piece); r["total_size"] = BVal::Int((int64_t)t->infoRaw.size());
@@ -827,7 +830,7 @@ static void OnMetadataMsg(Peer* p, const bytes& payload) {
 }
 
 static void OnPex(Peer* p, const bytes& payload) {
-    if (!p->hsIh.empty()) return; // addresses learned inside another swarm are not candidates for this one
+    if (ForeignSwarm(p)) return; // addresses learned inside another swarm are not candidates for this one
     if (!g_set.pex || p->t->isPrivate) return;
     BVal d; if (!BDecode(payload, d) || d.t != BVal::DICT) return;
     bytes a = d.str("added"), af = d.str("added.f"); std::vector<Addr> v; std::vector<int> fl; // fl: BEP 11 flags per address, -1 = not sent
@@ -946,7 +949,7 @@ static void SendTex(Peer* p) { // share the torrent's own trackers (never the bu
     if (!n) return; d["added"] = l; SendExt(p, p->extTex, BEncode(d));
 }
 static void OnTex(Peer* p, const bytes& body) {
-    Torrent* t = p->t; if (t->isPrivate || !p->hsIh.empty()) return;
+    Torrent* t = p->t; if (t->isPrivate || ForeignSwarm(p)) return;
     BVal d; if (!BDecode(body, d) || d.t != BVal::DICT) return;
     const BVal* a = d.get("added"); if (!a || a->t != BVal::LIST) return;
     int n = 0; for (auto& e : a->l) { if (e.t != BVal::STR || e.s.size() > 400 || n >= 30 || t->trackers.size() >= 80) break; AddTrackerUrl(t, std::string(e.s.begin(), e.s.end())); n++; }
@@ -987,7 +990,7 @@ static void OnExtended(Peer* p, const bytes& payload) {
         p->metaSize = d.num("metadata_size"); int64_t rq = d.num("reqq", 250); p->reqq = (int)std::max<int64_t>(2, std::min<int64_t>(rq, 2000));
         int64_t lp = d.num("p"); if (lp > 0 && lp < 65536) p->listenPort = (uint16_t)lp;
         { bytes yip = d.str("yourip"); if (yip.size() == 4 || yip.size() == 16) DhtVoteExternalIp(yip); } // BEP 10: our address as this peer sees it (BEP 42 vote)
-        if (p->incoming && p->listenPort && p->hsIh.empty() && !p->t->isPrivate) { // WP8: an incoming peer's listen port is a dialable address worth caching
+        if (p->incoming && p->listenPort && !ForeignSwarm(p) && !p->t->isPrivate) { // WP8: an incoming peer's listen port is a dialable address worth caching
             Addr la = p->addr; la.port = p->listenPort;
             if (la.valid() && !IpBlocked(la) && p->t->cands.size() <= 3000) { auto ci = p->t->cands.find(la); if (ci == p->t->cands.end()) { Candidate c; c.source = 5; p->t->cands[la] = c; ci = p->t->cands.find(la); } ci->second.worked = true; ci->second.lastGood = UnixNow(); p->t->pcDirty = true; }
         }
@@ -1094,10 +1097,10 @@ static void ProcessInput(Peer* p) {
                 Torrent* t = FindTorrentIh(ih);
                 bool active = t && (t->state == TS_DOWNLOADING || t->state == TS_SEEDING || t->state == TS_METADATA);
                 if (!active || (int)t->peers.size() >= g_set.maxPeersPerTorrent + 10) { KillPeer(p); return; }
-                p->t = t; t->peers.push_back(p);
+                p->t = t; t->peers.push_back(p); if (ih != t->ih) p->hsIh = ih; // came through the v2 swarm: answer with the same hash
                 if (t->hasMeta) p->bits.assign(t->numPieces, false);
                 SendHandshake(p); g_incomingSeen = true;
-            } else if (ih != PeerIh(p)) { KillPeer(p, true); return; }
+            } else if (ih != PeerIh(p) && !(IhIs(p->t, ih) && !ForeignSwarm(p))) { KillPeer(p, true); return; }
             p->peerId = pid; p->gotHs = true; pos += 68;
             AfterHandshake(p);
             continue;
@@ -1140,6 +1143,11 @@ void AddPeersToTorrent(Torrent* t, const std::vector<Addr>& peers, int source) {
         if (t->cands.size() > 3000) break;
         auto it = t->cands.find(a); if (it == t->cands.end()) { Candidate c; c.source = source; t->cands[a] = c; if (source >= 0 && source < 6) t->srcPeers[source]++; if (source == 3) g_diag.pexPeers++; else if (source == 4) g_diag.lsdPeers++; }
     }
+}
+
+void AddPeersAlt(Torrent* t, const std::vector<Addr>& peers, int source) { // from the v2 swarm of a hybrid torrent: say hello with the v2 hash
+    if (t->hyb.size() != 32) return; std::vector<Addr> fresh; for (auto& a : peers) if (!t->cands.count(a)) fresh.push_back(a);
+    AddPeersToTorrent(t, fresh, source); for (auto& a : fresh) { auto it = t->cands.find(a); if (it != t->cands.end() && !it->second.lastTry) it->second.altIh = t->hyb.substr(0, 20); }
 }
 
 #ifdef BITTI_ANDROID
@@ -1419,6 +1427,7 @@ static void ProcessAnnounceResults() {
     for (auto& e : extra) { Torrent* t = FindTorrent(e.first / 8); if (t && IsActiveState(t->state)) AddPeersToTorrent(t, e.second, e.first % 8); }
     for (auto& r : res) {
         Torrent* t = FindTorrent(r.tid); if (!t) continue;
+        if (r.alt) { if (r.ok && IsActiveState(t->state)) AddPeersAlt(t, r.peers, 1); continue; } // never touches the tracker's own status line
         for (auto& tr : t->trackers) {
             if (tr.url != r.url) continue;
             tr.busy = false;
@@ -1956,7 +1965,7 @@ static void Sweep() {
             ClearParts(t); CloseFiles(t->fh); t->diskCloseSent = false; DiskClose(t);
         }
         if (t->diskPending > 0) { i++; continue; } // queued writes / handle close still in flight
-        std::wstring rb = ResumeBase(t); DeleteFileW((rb + L".resume").c_str()); DeleteFileW((rb + L".meta").c_str()); DeleteFileW((rb + L".peers").c_str()); DeleteFileW((rb + L".resume.bak").c_str());
+        std::wstring rb = ResumeBase(t); DeleteFileW((rb + L".resume").c_str()); DeleteFileW((rb + L".meta").c_str()); DeleteFileW((rb + L".peers").c_str()); DeleteFileW((rb + L".resume.bak").c_str()); DeleteFileW((rb + L".diary").c_str()); DeleteFileW((rb + L".layers").c_str());
         if (t->removeReq == 2 && t->hasMeta) {
             std::wstring* root = new std::wstring(RootPath(t)); root->push_back(0); root->push_back(0); // double-null for SHFileOperation
             HANDLE h = CreateThread(nullptr, 0, RecycleThread, root, 0, nullptr); if (h) CloseHandle(h); else delete root;
@@ -2218,7 +2227,7 @@ static void CloseSockets() {
 static void NetReroute() {
     for (auto t : g_torrents) for (auto p : t->peers) if (!p->dead) KillPeer(p);
     for (auto p : g_pending) if (!p->dead) KillPeer(p);
-    CloseSockets(); g_port = 0; OpenSockets(); g_incomingSeen = false;
+    CloseSockets(); g_port = 0; OpenSockets(); g_incomingSeen = false; DhtNetworkChanged();
     if (g_port && g_port != g_set.port) g_set.port = g_port;
     if (g_set.lsd && NetUdpAllowed() && !NetBound()) LsdOpen(); else LsdClose();
     StopUpnp(); StopNatPmp();
@@ -2269,6 +2278,14 @@ static void RemoveDefaultTrackers(Torrent* t) {
     for (size_t i = 0; i < t->trackers.size();) { if (t->trackers[i].isDefault) t->trackers.erase(t->trackers.begin() + i); else i++; }
 }
 
+// A v2-only magnet can turn out to name a hybrid torrent. Its pieces are then downloaded the v1 way, and both swarms are joined.
+static bool V2MagnetToHybrid(Torrent* t, const bytes& infoRaw) {
+    if (!t->v2 || t->ih2.size() != 32) return true; BVal info; if (!BDecode(infoRaw, info) || info.str("pieces").empty()) return true;
+    bytes v1 = Sha1Of(infoRaw.data(), infoRaw.size()); for (auto o : g_torrents) if (o != t && !o->removeReq && IhIs(o, v1)) return false; // already in the list under its v1 hash
+    std::wstring rb = ResumeBase(t); for (auto x : { L".resume", L".meta", L".peers", L".resume.bak", L".layers", L".diary" }) DeleteFileW((rb + x).c_str());
+    bytes old = t->ih; t->hyb = t->ih2; t->ih = v1; t->ih2.clear(); t->v2 = false; t->dirty = true; if (t->magnetDn.empty()) t->magnetDn = ToHex(old);
+    for (auto p : t->peers) if (p->hsIh.empty()) p->hsIh = old; for (auto& c : t->cands) if (c.second.altIh.empty()) c.second.altIh = old; return true;
+}
 static void LoadTorrents() {
     std::wstring dir = g_dataDir + L"\\torrents";
     WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((dir + L"\\*.resume").c_str(), &fd);
@@ -2279,7 +2296,7 @@ static void LoadTorrents() {
             if (!ReadWholeFile(dir + L"\\" + fd.cFileName + L".bak", raw) || !BDecode(raw, d) || d.t != BVal::DICT) continue;
         }
         bytes ih = d.str("ih"); if (ih.size() != 20 || FindTorrentIh(ih)) continue;
-        Torrent* t = new Torrent; t->id = g_nextId++; t->ih = ih; { bytes i2 = d.str("ih2"); if (i2.size() == 32) { t->ih2 = i2; t->v2 = true; } }
+        Torrent* t = new Torrent; t->id = g_nextId++; t->ih = ih; { bytes i2 = d.str("ih2"); if (i2.size() == 32) { t->ih2 = i2; t->v2 = true; } bytes hy = d.str("hy2"); if (hy.size() == 32) t->hyb = hy; }
         t->saveDir = FromUtf8(d.str("save")); t->name = FromUtf8(d.str("name")); t->userPaused = d.num("paused") != 0;
         t->downloaded = d.num("dl"); t->uploaded = d.num("ul"); t->seedSecs = d.num("ss"); t->addedTime = d.num("added"); t->completedTime = d.num("completed"); t->activeSecs = d.num("active");
         t->sequential = d.num("seq") != 0; t->forceStart = d.num("force") != 0; t->category = FromUtf8(d.str("cat"));
@@ -2290,8 +2307,10 @@ static void LoadTorrents() {
         bytes meta;
         bool metaOk = false; if (ReadWholeFile(ResumeBase(t) + L".meta", meta)) { if (!t->ih2.empty()) { uint8_t h[32]; Sha256Bin(meta.data(), meta.size(), h); metaOk = memcmp(h, t->ih2.data(), 32) == 0; } else metaOk = Sha1Of(meta.data(), meta.size()) == ih; }
         if (metaOk) {
+            bool wasV2 = t->v2; V2MagnetToHybrid(t, meta); bool conv = wasV2 && !t->v2; // saved by a version before 2.1.2
             std::wstring err; if (t->v2) { bytes lr; if (ReadWholeFile(ResumeBase(t) + L".layers", lr)) V2LoadLayers(t, lr); }
             if (SetupFromInfo(t, meta, err)) {
+                if (conv) SaveMeta(t);
                 if (const BVal* pr = d.get("prio")) for (size_t i = 0; i < pr->l.size() && i < t->files.size(); i++) t->files[i].prio = (int)pr->l[i].i;
                 ComputePiecePrio(t);
                 bytes bf = d.str("have");
@@ -2331,6 +2350,7 @@ bool eng::Start(const std::wstring& dataDir) {
     for (size_t i = 8; i < 20; i++) g_peerId[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[(uint8_t)g_peerId[i] % 36];
     g_startedAt = NowMs(); LoadSettings(); { auto it = g_set.x.find("extraTrackers"); if (it != g_set.x.end()) SetExtraTrackersText(it->second); } NetApply(g_set); AcctInit(); ProvInit();
 #ifdef BITTI_ANDROID
+    if (getenv("BITTI_OFFLINE")) g_set.XSet("offline", 1); if (getenv("BITTI_HOLD")) NetHold(true); // a VPN binding or proxy is on: wait for the app's settings
     // Android daemon switches (set by android_main from its command line): UPnP/NAT-PMP on unless disabled, local discovery only when the app holds a multicast lock
     if (getenv("BITTI_NO_UPNP")) { g_set.upnp = false; g_set.natpmp = false; } else { g_set.upnp = true; g_set.natpmp = true; }
     g_set.lsd = getenv("BITTI_LSD") != nullptr;
@@ -2469,10 +2489,11 @@ static int AddTorrentDataSrc(const bytes& data, const std::wstring& saveDir, boo
     Torrent* t = ParseTorrentData(data, err); if (!t) return 0; t->source = src;
     Lock l;
     if (BeingRemoved(t->ih)) { err = L"This torrent is still being removed \x2014 try again in a moment"; delete t; return 0; }
-    if (Torrent* ex = FindTorrentIh(t->ih)) {
+    Torrent* ex = FindTorrentIh(t->ih); if (!ex && t->hyb.size() == 32) ex = FindTorrentIh(t->hyb.substr(0, 20));
+    if (ex) {
         for (auto& tr : t->trackers) AddTrackerUrl(ex, tr.url);
         for (auto& w : t->webSeeds) AddWebSeed(ex, w.url);
-        if (!ex->hasMeta) { std::wstring e2; if (SetupFromInfo(ex, t->infoRaw, e2)) OnMetaReady(ex); }
+        if (!ex->hasMeta && V2MagnetToHybrid(ex, t->infoRaw)) { std::wstring e2; if (SetupFromInfo(ex, t->infoRaw, e2)) OnMetaReady(ex); }
         err = L"This torrent is already in the list"; int id = ex->id; delete t; return id;
     }
     if (prios) { size_t k = 0; for (auto& f : t->files) { if (f.pad) continue; if (k < prios->size()) f.prio = (*prios)[k]; k++; } ComputePiecePrio(t); }
@@ -2509,12 +2530,12 @@ int eng::AddMagnet(const std::string& uriIn, const std::wstring& saveDir, bool p
             else if (k == "xs" || k.compare(0, 3, "xs.") == 0) { if (xss.size() < 3 && v.size() < 600 && (!_strnicmp(v.c_str(), "http://", 7) || !_strnicmp(v.c_str(), "https://", 8))) xss.push_back(v); } // exact source: a .torrent URL named by the magnet itself ('as' is ignored)
         }
     }
-    if (ih.size() != 20 && ih2m.size() == 32) ih = ih2m.substr(0, 20); else ih2m.clear(); // btmh only: pure v2 swarm
+    bytes hyb; if (ih.size() != 20 && ih2m.size() == 32) ih = ih2m.substr(0, 20); else { hyb.swap(ih2m); } // btmh only: v2 swarm. Both hashes: a hybrid torrent, both swarms
     if (ih.size() != 20) { err = L"The magnet link has no valid BitTorrent info-hash (btih or btmh)"; return 0; }
     Lock l;
     if (BeingRemoved(ih)) { err = L"This torrent is still being removed \x2014 try again in a moment"; return 0; }
-    if (Torrent* ex = FindTorrentIh(ih)) { for (auto& u : trs) AddTrackerUrl(ex, u); for (auto& hp : pes) eng::AddPeer(ex->id, hp); err = L"This torrent is already in the list"; return ex->id; }
-    Torrent* t = new Torrent; t->ih = ih; t->ih2 = ih2m; t->v2 = !ih2m.empty(); t->magnetDn = dn; t->selectOnly = so; t->source = L"Magnet link";
+    Torrent* ex = FindTorrentIh(ih); if (!ex && hyb.size() == 32) ex = FindTorrentIh(hyb.substr(0, 20)); if (ex) { for (auto& u : trs) AddTrackerUrl(ex, u); for (auto& hp : pes) eng::AddPeer(ex->id, hp); err = L"This torrent is already in the list"; return ex->id; }
+    Torrent* t = new Torrent; t->ih = ih; t->ih2 = ih2m; t->v2 = !ih2m.empty(); t->hyb = hyb; t->magnetDn = dn; t->selectOnly = so; t->source = L"Magnet link";
     t->name = dn.empty() ? FromUtf8(ToHex(ih)) : SanitizeComponent(FromUtf8(dn));
     for (auto& u : trs) AddTrackerUrl(t, u);
     for (auto& u : wss) AddWebSeed(t, u);
@@ -2527,7 +2548,8 @@ int eng::AddMagnet(const std::string& uriIn, const std::wstring& saveDir, bool p
 // ============================================================== API: control
 struct PeerResolveJob { int id; std::string host; int port; };
 static DWORD WINAPI PeerResolveThread(LPVOID arg) {
-    PeerResolveJob* j = (PeerResolveJob*)arg; addrinfo hints = {}, *res = nullptr; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM; std::vector<Addr> v;
+    PeerResolveJob* j = (PeerResolveJob*)arg; if (NetBlocked() || NetProxyPeers()) { delete j; return 0; } // the lookup itself would go around the proxy
+    addrinfo hints = {}, *res = nullptr; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM; std::vector<Addr> v;
     if (getaddrinfo(j->host.c_str(), std::to_string(j->port).c_str(), &hints, &res) == 0 && res) {
         for (addrinfo* p = res; p && v.size() < 4; p = p->ai_next) { if (p->ai_family == AF_INET) { Addr a = Addr::From(*(sockaddr_in*)p->ai_addr); v.push_back(a); } else if (p->ai_family == AF_INET6) v.push_back(Addr::From6(*(sockaddr_in6*)p->ai_addr)); }
         freeaddrinfo(res);
@@ -2576,7 +2598,7 @@ static DWORD WINAPI MetaCacheThread(LPVOID arg) {
     delete job; return 0;
 }
 static void MaybeMetaCache(Torrent* t) {
-    if (!g_set.metadataCache || t->hasMeta || t->metaCacheTried || t->activeSecs < 15) return;
+    if (OfflineMode() || !g_set.metadataCache || t->hasMeta || t->metaCacheTried || t->activeSecs < 15) return;
     t->metaCacheTried = true;
     HANDLE h = CreateThread(nullptr, 0, MetaCacheThread, new MetaJob{ t->ih, std::string() }, 0, nullptr); if (h) CloseHandle(h);
 }
@@ -2642,7 +2664,7 @@ void eng::MoveQueue(int id, int delta) {
 }
 std::string eng::GetMagnet(int id) {
     Lock l; Torrent* t = FindTorrent(id); if (!t) return "";
-    std::string m = t->v2 && t->ih2.size() == 32 ? "magnet:?xt=urn:btmh:1220" + ToHex(t->ih2) + "&dn=" + UrlEncode(ToUtf8(t->name)) : "magnet:?xt=urn:btih:" + ToHex(t->ih) + "&dn=" + UrlEncode(ToUtf8(t->name));
+    std::string m = t->v2 && t->ih2.size() == 32 ? "magnet:?xt=urn:btmh:1220" + ToHex(t->ih2) + "&dn=" + UrlEncode(ToUtf8(t->name)) : "magnet:?xt=urn:btih:" + ToHex(t->ih) + (t->hyb.size() == 32 ? "&xt=urn:btmh:1220" + ToHex(t->hyb) : "") + "&dn=" + UrlEncode(ToUtf8(t->name));
     for (auto& tr : t->trackers) m += "&tr=" + UrlEncode(tr.url);
     return m;
 }

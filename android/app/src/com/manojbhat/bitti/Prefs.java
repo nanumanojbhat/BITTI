@@ -78,6 +78,28 @@ final class Prefs {
     static boolean vpnGuard(Context c) { return p(c).getBoolean("vpnGuard", false); }
     static void setVpnGuard(Context c, boolean v) { p(c).edit().putBoolean("vpnGuard", v).apply(); BittiService.kick(); }
 
+    // ---- VPN lock: every connection is tied to the VPN's own address (the system refuses it once the VPN is gone). Includes the pause of VPN guard.
+    static boolean vpnBind(Context c) { return p(c).getBoolean("vpnBind", false); }
+    static void setVpnBind(Context c, boolean v) { p(c).edit().putBoolean("vpnBind", v).apply(); BittiService.applyAsync(c); }
+    static boolean vpnNeeded(Context c) { return vpnGuard(c) || vpnBind(c); }
+
+    // ---- proxy: 0 off, 1 SOCKS5, 2 HTTP. The password key ends in "Pass" so a backup never contains it.
+    static int proxyType(Context c) { return proxyHost(c).length() == 0 ? 0 : p(c).getInt("proxyType", 0); }
+    static int proxyTypeChosen(Context c) { return p(c).getInt("proxyType", 0); }
+    static String proxyHost(Context c) { return p(c).getString("proxyHost", ""); }
+    static int proxyPort(Context c) { return p(c).getInt("proxyPort", 1080); }
+    static String proxyUser(Context c) { return p(c).getString("proxyUser", ""); }
+    static String proxyPass(Context c) { return p(c).getString("proxyPass", ""); }
+    static void setProxy(Context c, String key, Object v) {
+        SharedPreferences.Editor e = p(c).edit(); if (v instanceof Integer) e.putInt(key, (Integer) v); else e.putString(key, String.valueOf(v).trim()); e.apply(); BittiService.applyAsync(c);
+    }
+
+    // ---- BITTI's own requests. Offline mode: no update check, no tracker list, no public DNS, no metadata cache. Torrents are not affected.
+    static boolean offline(Context c) { return p(c).getBoolean("offline", false); }
+    static void setOffline(Context c, boolean v) { p(c).edit().putBoolean("offline", v).apply(); BittiService.applyAsync(c); }
+    static boolean dnsFallback(Context c) { return p(c).getBoolean("dnsFallback", true); }
+    static void setDnsFallback(Context c, boolean v) { p(c).edit().putBoolean("dnsFallback", v).apply(); BittiService.applyAsync(c); }
+
     // ---- scheduler: a daily window (minutes since midnight, local time) on chosen days during which downloads are allowed.
     // Days bitmask: bit0 = Monday ... bit6 = Sunday (127 = every day); a day belongs to the window that STARTS on it, so an
     // overnight window (start > end, e.g. 23:00-07:00) that starts on Friday runs until Saturday 07:00. start == end means all day.

@@ -90,8 +90,10 @@ def main():
         l = d.call("torrents.list"); check("both torrents listed", len(l) == 2)
 
         id1 = r1["id"]
-        d.call("torrents.pause", {"id": id1}); time.sleep(0.5)
-        t = [x for x in d.call("torrents.list") if x["id"] == id1][0]
+        d.call("torrents.pause", {"id": id1})
+        for _ in range(12):  # the engine applies it on its next one-second round
+            time.sleep(0.25); t = [x for x in d.call("torrents.list") if x["id"] == id1][0]
+            if str(t.get("state", "")).lower().startswith("paus"): break
         check("pause takes effect", str(t.get("state", "")).lower().startswith("paus"), str(t.get("state")))
         d.call("torrents.resume", {"id": id1}); time.sleep(3)
         t = [x for x in d.call("torrents.list") if x["id"] == id1][0]

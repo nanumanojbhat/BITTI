@@ -37,7 +37,7 @@ void UpdateCheckNow() { if (g_updBusy) return; if (FromStore()) { ShowToast(L"Th
 void UpdateDaily() { // called on every refresh; the network is touched at most once in 24 hours
     static unsigned long long born = GetTickCount64(), last = 0; unsigned long long now = GetTickCount64();
     if (now - born < 45000 || (last && now - last < 3600000) || g_updBusy || FromStore()) return;
-    last = now; Settings s = eng::GetSettings(); if (!s.XBool("auto_update", true)) return;
+    last = now; Settings s = eng::GetSettings(); if (!s.XBool("auto_update", true) || s.XBool("offline", false)) return;
     int day = (int)(time(nullptr) / 86400); if (s.XInt("update_day", 0) == day) return;
     s.XSet("update_day", day); eng::SetSettings(s); UpdStart(new UpdJob);
 }

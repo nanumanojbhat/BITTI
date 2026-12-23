@@ -4,9 +4,9 @@
 #pragma once
 #define APP_NAME_W      L"BITTI"
 #define APP_NAME_A      "BITTI"
-#define APP_VERSION_A   "2.1.1"
-#define APP_VERSION_W   L"2.1.1"
-#define APP_PEERID      "-BZ2110-"
+#define APP_VERSION_A   "2.1.2"
+#define APP_VERSION_W   L"2.1.2"
+#define APP_PEERID      "-BZ2120-"
 #define APP_UPDATE_A    "https://github.com/nanumanojbhat/BITTI/releases/latest/download/update.json"
 #define APP_RELEASES_A  "https://github.com/nanumanojbhat/BITTI/releases/"
 #define APP_PAGE_W      L"https://nanumanojbhat.github.io/BITTI/"

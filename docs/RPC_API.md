@@ -150,3 +150,8 @@ Settings: `minFreeMB` (stop before the disk is full), `fakeGuard`, `excludeRegex
 
 ## 2.1.0
 `webrtc` (bool, settings.get / set): browser (WebTorrent) peers. `torrents.peers.transport` can be `WebRTC`. `torrents.trackers` lists `wss://` trackers too.
+
+### Proxy, VPN binding, offline mode (2.1.2)
+`settings.get` / `settings.set` keys: `proxyType` (0 off, 1 SOCKS5, 2 HTTP), `proxyHost`, `proxyPort`, `proxyUser`, `proxyPass` (write only; `proxyPassSet` tells whether one is stored), `proxyPeers`, `proxyTrackers`, `proxyStrict` (no UDP, no incoming), `bindAdapter`, `killSwitch`, `offline`, `dnsFallback`. Read only: `networkStatus` (text), `networkBlocked`.
+
+`bindAdapter` is an adapter name, or `name#connection=address,address` when the caller knows the addresses (the Android app does this). A new `#connection` closes every socket and binds again even if the address is the same. `vpn=` without an address blocks everything while `killSwitch` is on.

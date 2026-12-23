@@ -160,11 +160,11 @@ static void MergeRound(u64 now) {
             for (auto a : v) {
                 if (a == b || a->ih == b->ih) continue; src++;
                 for (auto p : a->peers) {
-                    if (p->dead || !p->handshook || !p->hsIh.empty()) continue;
+                    if (p->dead || !p->handshook || ForeignSwarm(p)) continue;
                     Addr ad = p->addr; if (p->incoming) { if (!p->listenPort) continue; ad.port = p->listenPort; }
                     CoreAdoptCandidate(b, ad, a->ih);
                 }
-                for (auto& kv : a->cands) if (kv.second.worked && kv.second.altIh.empty()) CoreAdoptCandidate(b, kv.first, a->ih);
+                for (auto& kv : a->cands) if (kv.second.worked && (kv.second.altIh.empty() || IhIs(a, kv.second.altIh))) CoreAdoptCandidate(b, kv.first, a->ih);
             }
             b->mergedWith = src;
         }

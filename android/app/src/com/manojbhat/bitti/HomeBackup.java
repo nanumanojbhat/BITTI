@@ -46,10 +46,10 @@ final class HomeBackup {
     private static final Map<String, String> SCHEMA = new HashMap<String, String>();
     private static void sc(String file, String type, String... keys) { for (int i = 0; i < keys.length; i++) SCHEMA.put(file + "|" + keys[i], type); }
     static {
-        sc("bitti", "b", "metadataCache", "wifiOnly", "dht", "encrypt", "notifyDone", "turtle", "chargingOnly", "pauseLowBattery", "vpnGuard", "schedOn", "schedTurtle", "lsd", "webrtc", "upnp", "natpmp");
-        sc("bitti", "i", "btPort", "dlLimit", "ulLimit", "maxActive", "turtleDl", "turtleUl", "schedStart", "schedEnd", "schedDays", "seedMinutes", "minFreeMb", "maxPeers", "maxPeersGlobal");
+        sc("bitti", "b", "metadataCache", "wifiOnly", "dht", "encrypt", "notifyDone", "turtle", "chargingOnly", "pauseLowBattery", "vpnGuard", "vpnBind", "offline", "dnsFallback", "schedOn", "schedTurtle", "lsd", "webrtc", "upnp", "natpmp");
+        sc("bitti", "i", "btPort", "dlLimit", "ulLimit", "maxActive", "turtleDl", "turtleUl", "schedStart", "schedEnd", "schedDays", "seedMinutes", "minFreeMb", "maxPeers", "maxPeersGlobal", "proxyType", "proxyPort");
         sc("bitti", "f", "seedRatioLimit");
-        sc("bitti", "s", "saveDir");
+        sc("bitti", "s", "saveDir", "proxyHost", "proxyUser");
         sc("bitti_ui", "i", "themeMode", "chipMode", "sort");
         sc("bitti_ui", "b", "dynamicAccent", "livePromote", "lockNames", "seqDefault", KEY_TORRENTS);
         sc("bitti_ui", "i", "eng.connRate");

@@ -56,6 +56,32 @@ public class ScreensTest {
         for (int k = 0; k <= 12; k++) { a.openSettingsSub(k); shot(a, "sub" + k); a.show(MainActivity.PAGE_SETTINGS); settle(3); }
         x.pause().stop().destroy();
     }
+    @Test public void privacyWithProxy() throws Exception {
+        c.getSharedPreferences("bitti", 0).edit().putInt("proxyType", 1).putString("proxyHost", "proxy.example").putString("proxyPass", "s3cret").commit();
+        ActivityController<MainActivity> x = Robolectric.buildActivity(MainActivity.class).setup(); MainActivity a = x.get(); settle(4); a.openSettingsSub(HomeSettings.ST_PRIVACY); shot(a, "privacy-proxy"); android.widget.ScrollView sv = scroll(a.getWindow().getDecorView()); if (sv != null) { sv.scrollTo(0, 100000); shot(a, "privacy-proxy-2"); }
+        String all = texts(a.getWindow().getDecorView()); assertTrue(all, all.contains("VPN lock") && all.contains("proxy.example") && all.contains("Offline mode") && all.contains("Public DNS")); assertFalse(all.contains("s3cret")); x.pause().stop().destroy();
+        c.getSharedPreferences("bitti", 0).edit().clear().commit();
+    }
+    static String texts(View v) { StringBuilder b = new StringBuilder(); if (v instanceof android.widget.TextView) b.append(((android.widget.TextView) v).getText()).append('|'); if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) b.append(texts(((ViewGroup) v).getChildAt(i))); return b.toString(); }
+    static android.widget.ScrollView scroll(View v) { if (v instanceof android.widget.ScrollView && v.isShown()) return (android.widget.ScrollView) v; if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { android.widget.ScrollView r = scroll(((ViewGroup) v).getChildAt(i)); if (r != null) return r; } return null; }
+
+    /** What the service tells the engine about the VPN: off, no VPN, a VPN, the same VPN after a reconnect, and a VPN that leaves BITTI out. */
+    @Test public void vpnLockNamesTheVpn() throws Exception {
+        android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class); org.robolectric.shadows.ShadowConnectivityManager sc = org.robolectric.Shadows.shadowOf(cm);
+        assertEquals("", BittiService.vpnSpec(c)); c.getSharedPreferences("bitti", 0).edit().putBoolean("vpnBind", true).commit(); assertEquals("vpn=", BittiService.vpnSpec(c)); assertNull(BittiService.vpnNetwork(c));
+        String a = vpn(sc, cm, "tun0", "10.8.0.2", "fe80::1", "fd00::2"); assertTrue(a, a.startsWith("tun0#") && a.endsWith("=10.8.0.2,fd00:0:0:0:0:0:0:2"));
+        android.net.Network first = cm.getActiveNetwork(); String b = vpn(sc, cm, "tun0", "10.8.0.77"); assertNotEquals(a, b); assertTrue(b, b.endsWith("=10.8.0.77")); assertSame(first, cm.getActiveNetwork());
+        sc.setNetworkCapabilities(cm.getActiveNetwork(), caps(android.net.NetworkCapabilities.TRANSPORT_WIFI)); assertEquals("vpn=", BittiService.vpnSpec(c));
+        try { Updater.open(c, "https://example.org/x"); fail("must not go around the VPN"); } catch (Exception e) { assertTrue(e.getMessage(), e.getMessage().contains("VPN")); }
+        c.getSharedPreferences("bitti", 0).edit().clear().putBoolean("offline", true).commit(); try { Updater.open(c, "https://example.org/x"); fail("offline mode"); } catch (Exception e) { assertTrue(e.getMessage().contains("Offline")); }
+        c.getSharedPreferences("bitti", 0).edit().clear().commit();
+    }
+    static android.net.NetworkCapabilities caps(int transport) { android.net.NetworkCapabilities n = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance(); org.robolectric.Shadows.shadowOf(n).addTransportType(transport); return n; }
+    String vpn(org.robolectric.shadows.ShadowConnectivityManager sc, android.net.ConnectivityManager cm, String iface, String... ips) throws Exception {
+        android.net.LinkProperties lp = new android.net.LinkProperties(); lp.setInterfaceName(iface); java.util.List<android.net.LinkAddress> l = new java.util.ArrayList<android.net.LinkAddress>();
+        for (String ip : ips) l.add(android.net.LinkAddress.class.getConstructor(java.net.InetAddress.class, int.class).newInstance(java.net.InetAddress.getByName(ip), 24));
+        android.net.LinkProperties.class.getMethod("setLinkAddresses", java.util.Collection.class).invoke(lp, l); sc.setLinkProperties(cm.getActiveNetwork(), lp); sc.setNetworkCapabilities(cm.getActiveNetwork(), caps(android.net.NetworkCapabilities.TRANSPORT_VPN)); return BittiService.vpnSpec(c);
+    }
     void details(String part, String name) throws Exception {
         int id = find(part); assertTrue(part, id >= 0); Intent i = new Intent(c, DetailsActivity.class).putExtra("id", id); ActivityController<DetailsActivity> x = Robolectric.buildActivity(DetailsActivity.class, i).setup(); settle(40); shot(x.get(), name); x.pause().stop().destroy();
     }

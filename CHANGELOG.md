@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.1.2 (23 December 2026)
+**New**
+- Hybrid torrents join both swarms, v1 and v2. Magnet links carry both hashes, and a v2-only magnet of a hybrid torrent now becomes a normal entry.
+- Android: SOCKS5 and HTTP proxy (Windows already had it).
+- Android: VPN lock, off by default. Every connection is tied to the VPN's own address and replaced when the VPN reconnects; the pause stays as a second layer. Tested on a PC, not yet on a real phone.
+- Offline mode on both: no update check, tracker lists, public DNS or magnet cache. Torrents still work.
+- Android: public DNS as a backup can be switched off.
+
+**Better**
+- Swarm diary counts quarter hours in UTC, so travelling does not shift what it learned. Old diaries are converted.
+- Last copy warning stays quiet when the other people together already hold every piece.
+- Fake file stop also catches installers (MSI), Mac programs and scripts with a media name, checks WebP pictures, and looks at small files too.
+- Why not faster mentions a port that may be closed.
+
+**Fixed**
+- Windows: RSS feeds ignored a chosen VPN adapter and used the normal line.
+- A proxy name that cannot be found no longer freezes the app.
+- Program and setup icons are stored the way Windows documents it, because File Explorer could show a blank one.
+
 ## 2.1.1 (23 December 2026)
 - Mbed TLS 3.6.8 (was 3.6.2) with a year of security fixes. The nightly check found it.
 - One WebTorrent tracker that no longer answers was removed from the defaults.

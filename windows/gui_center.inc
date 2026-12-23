@@ -131,7 +131,7 @@ static void CenterDrawPage(const RectF& c, float x, float y, float w) {
     Settings& S = M.S; float hw = (w - 24) / 2;
     if (M.page == 6) {
         D::Text(L"Proxy / VPN", RW(x, y, w, 22), C::text, 14, 600); y += 26;
-        static const wchar_t* pt[] = { L"No proxy", L"SOCKS5", L"Http connect" }; ChipRow(x, y, pt, 3, 800, S.proxyType); y += 38;
+        static const wchar_t* pt[] = { L"No proxy", L"SOCKS5", L"HTTP" }; ChipRow(x, y, pt, 3, 800, S.proxyType); y += 38;
         Label(x, y, w - 130, L"Host"); Label(x + w - 120, y, 120, L"Port"); y += 20; Field(1, RW(x, y, w - 130, 32)); Field(2, RW(x + w - 120, y, 120, 32)); y += 40;
         Label(x, y, hw, L"User"); Label(x + hw + 24, y, hw, L"Password"); y += 20; Field(3, RW(x, y, hw, 32)); Field(4, RW(x + hw + 24, y, hw, 32)); y += 40;
         Toggle(x, y, hw, L"Peer connections via proxy", L"", 30, S.proxyPeers); Toggle(x + hw + 24, y, hw, L"Tracker requests via proxy", L"", 31, S.proxyTrackers); y += 36;

@@ -54,8 +54,8 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 <div class="hero"><canvas id="field" aria-hidden="true"></canvas><div class="wrap">
 <h1>99% is the loneliest number.</h1>
 <p class="lead">Somebody out there has your last piece. BITTI tells you if they are online, why it is slow, and how to finish anyway.</p>
-<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.1/BITTI-Setup-2.1.1.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.1/BITTI-2.1.1.apk">Get it for Android</a></div>
-<p class="small"><span id="ver">Version 2.1.1</span>. About 3 MB each. Open source. No ads, no account, no crypto miner in the basement.</p>
+<div class="btns"><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-Setup-2.1.2.exe">Get it for Windows</a><a class="btn two" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-2.1.2.apk">Get it for Android</a></div>
+<p class="small"><span id="ver">Version 2.1.2</span>. About 3 MB each. Open source. No ads, no account, no crypto miner in the basement.</p>
 </div></div>
 
 <section class="band" id="downloads"><div class="wrap wall"><div>
@@ -131,23 +131,22 @@ footer{padding:64px 0 72px;border-top:1px solid var(--line)}footer .wrap{display
 
 <section class="band" id="get"><div class="wrap">
 <div class="pair"><div><h2>Even the installer shows off.</h2><p class="lead">81 pieces fly in and lock together while your files are copied. It asks Windows for the firewall once, then never bothers you again.</p></div><img class="shot" src="img/installer.png" width="1400" height="879" loading="lazy" alt="The BITTI setup at 28 percent, with pieces flying into place"></div><h2 style="margin-top:clamp(72px,9vw,120px)">Your turn.</h2>
-<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.1/BITTI-Setup-2.1.1.exe">Download the setup</a>
-<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.1/BITTI-Setup-2.1.1.exe -OutFile $env:TEMP\bitti.exe
+<div class="get"><div class="box"><h3>Windows 10 and 11</h3><ol><li>Run the setup. It installs for you, not for the whole PC.</li><li>Windows will ask who we are. Our certificate is home-made, so choose More info, then Run anyway.</li><li>Say yes to the firewall. That was the last question.</li></ol><a class="btn" data-dl="win" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-Setup-2.1.2.exe">Download the setup</a>
+<pre>iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-Setup-2.1.2.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe
 &amp; $env:TEMP\bitti.exe /S /firewall /launch</pre></div>
-<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.1/BITTI-2.1.1.apk">Download the APK</a>
-<pre>adb install BITTI-2.1.1.apk
-apksigner verify --print-certs BITTI-2.1.1.apk</pre></div></div>
+<div class="box"><h3>Android 8 and newer</h3><ol><li>Open the APK and let your browser install it.</li><li>Four permissions, asked once, on one screen.</li><li>Tap a magnet link anywhere. BITTI takes it from there.</li></ol><a class="btn" data-dl="apk" href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-2.1.2.apk">Download the APK</a>
+<pre>adb install BITTI-2.1.2.apk
+apksigner verify --print-certs BITTI-2.1.2.apk</pre></div></div>
 <p class="lead" style="margin-top:32px">Trust nobody, us included. Every file is signed. <a href="https://github.com/nanumanojbhat/BITTI/blob/main/docs/SIGNING.md">Check it yourself</a>.</p>
 </div></section>
 
 <section><div class="wrap"><h2>The bad news, before you find it yourself.</h2><div class="not">
 <p><b>No iPhone app.</b> If someone offers you one, run.</p>
 <p><b>Windows will grumble about the publisher.</b> Free trusted certificates go to projects with a track record. Day one has no track record. A Microsoft Store package is prepared; Microsoft signs those itself.</p>
-<p><b>Hybrid torrents join the v1 swarm only.</b> Pure v2 torrents work.</p>
 <p><b>Browser peers rest while you use a proxy.</b> WebRTC would talk around it, so BITTI switches it off.</p>
-<p><b>The Android VPN hold pauses transfers.</b> It is a brake, not a firewall.</p>
-<p><b>BITTI does make a few calls home, and none of them are about you.</b> It asks GitHub for new versions once a day (you can switch that off), refreshes tracker lists from GitHub and mirrors, and on Android may use public DNS when the phone&rsquo;s own fails. No telemetry. This page asks GitHub for the download count.</p></div></div></section>
+<p><b>The Android VPN lock guards BITTI, not your phone.</b> It is new, off by default, and not yet tried on a real phone. For the whole phone, use Android&rsquo;s own &ldquo;Block connections without VPN&rdquo;.</p>
+<p><b>BITTI does make a few calls home, and none of them are about you.</b> It asks GitHub for new versions once a day (you can switch that off, or all of it with Offline mode), refreshes tracker lists from GitHub and mirrors, and on Android may use public DNS when the phone&rsquo;s own fails. No telemetry. This page asks GitHub for the download count.</p></div></div></section>
 </main>
 <footer><div class="wrap"><strong>Crafted by Manoj Bhat</strong><a href="https://github.com/nanumanojbhat/BITTI">GitHub</a><a href="https://github.com/nanumanojbhat/BITTI/releases">All downloads</a><a href="https://github.com/nanumanojbhat/BITTI/blob/main/LICENSE">Ten licences, take your pick</a><a href="https://github.com/nanumanojbhat/BITTI/issues">Shout at us</a></div></footer>
 <script>
@@ -209,6 +208,7 @@ m|Up|UPnP|Politely asks the router to open a door.
 m|Np|NAT-PMP|Asks the other kind of router, and believes the door number it is given.
 m|V6|IPv6|Trackers, DHT and peers. Written and reviewed, still waiting for its first real network test.
 m|Ws|Web seeds|A plain web server joins the swarm and never sleeps.
+m|Hy|Hybrid torrents|Two swarms, one download. BITTI joins both.
 m|Ra|Rarest first|Save the endangered pieces before the common ones. You killed a seed above to see why.
 m|Eg|Endgame|For the last few pieces, ask several people at once and take the first answer.
 p|V2|BitTorrent v2|SHA-256 trees. One bad 16 KB block gives itself away.
@@ -218,6 +218,8 @@ p|Fk|Fake file stop|Catches programs dressed as films. Try it above.
 p|En|Encryption|Handshake and traffic scrambled against nosy networks. It hides the shape, not you.
 p|So|Proxy|SOCKS5 and HTTP, for peers and trackers.
 p|Ks|Kill switch|VPN adapter gone? On Windows, so is the traffic.
+p|Vl|VPN lock|Android: every connection tied to the VPN. New, off by default.
+p|Of|Offline mode|BITTI itself asks nobody anything. Torrents still work.
 p|If|IP filter|Bring your own list of people you would rather not meet.
 p|Sg|Signatures|Authenticode, APK v2 and v3, OpenSSH, GPG. Sigstore, GitHub attestation. Six ways to catch a forged copy.
 x|Fi|Finish line|Which pieces are here, which are gone, how far you can get.

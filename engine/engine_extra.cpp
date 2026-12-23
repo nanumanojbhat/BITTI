@@ -106,10 +106,12 @@ void LsdClose() { if (g_lsd != INVALID_SOCKET) { closesocket(g_lsd); g_lsd = INV
 void LsdAnnounce(Torrent* t) {
     if (g_lsd == INVALID_SOCKET || !g_port || t->isPrivate) return;
     char msg[512];
+    for (int k = 0; k < (t->hyb.size() == 32 ? 2 : 1); k++) {
     snprintf(msg, sizeof msg, "BT-SEARCH * HTTP/1.1\r\nHost: %s:%d\r\nPort: %d\r\nInfohash: %s\r\ncookie: %s\r\n\r\n\r\n",
-             LSD_GROUP, LSD_PORT, g_port, ToHex(t->ih).c_str(), g_lsdCookie.c_str());
+             LSD_GROUP, LSD_PORT, g_port, ToHex(k ? t->hyb.substr(0, 20) : t->ih).c_str(), g_lsdCookie.c_str());
     sockaddr_in to = {}; to.sin_family = AF_INET; to.sin_port = htons(LSD_PORT); inet_pton(AF_INET, LSD_GROUP, &to.sin_addr);
     sendto(g_lsd, msg, (int)strlen(msg), 0, (sockaddr*)&to, sizeof to);
+    }
 }
 
 void LsdOnReadable() {
@@ -138,7 +140,7 @@ void LsdOnReadable() {
         for (auto& ih : hashes) {
             Torrent* t = FindTorrentIh(ih);
             if (!t || t->isPrivate || !(t->state == TS_DOWNLOADING || t->state == TS_SEEDING || t->state == TS_METADATA)) continue;
-            std::vector<Addr> v(1, a); AddPeersToTorrent(t, v, 4);
+            std::vector<Addr> v(1, a); if (ih != t->ih) AddPeersAlt(t, v, 4); else AddPeersToTorrent(t, v, 4);
             // a fresh local peer is worth trying immediately
             auto it = t->cands.find(a); if (it != t->cands.end() && it->second.fails == 0) it->second.lastTry = 0;
         }
@@ -398,12 +400,15 @@ void eng::GetTrackerListInfo(TrackerListInfo& out) {
         if (it->second.skipUntil > now) out.skipped++; else if (it->second.seenOk && it->second.fails == 0) out.healthy++;
     }
 }
+bool OfflineMode() { Lock l; return g_set.XBool("offline", false); } // BITTI's own requests (update check, tracker lists, public DNS, metadata cache); torrents are not affected
 static DWORD WINAPI TrackerListThread(LPVOID) {
     std::wstring cache = g_dataDir + L"\\trackers.txt";
     std::vector<std::string> builtin = BuiltinMerged();
     { bytes c; if (ReadWholeFile(cache, c)) { auto v = ParseTrackerList(c); if (!v.empty()) { Lock l; g_pubTrackers = MergeTrackers({v, builtin}); ApplyPublicTrackersAll(); } } }
     int failStreak = 0;
     for (;;) {
+        while (OfflineMode() && g_running) Sleep(500); // offline mode: the lists built into BITTI stay in use
+        if (!g_running) break;
         // group: 0 best, 1 best-by-IP, 2 all UDP, 3 other projects' "best" lists, 4 all HTTP, 5 all HTTPS, 6 all by IP; the jsDelivr mirror is only used when the raw file failed.
         struct Src { std::string name, url, mirror; int group; };
         std::vector<Src> srcs;
@@ -456,6 +461,7 @@ int TuneInt(const char* key, int def, int lo, int hi) { int v = g_set.XInt(key, 
 #ifndef BITTI_ANDROID
 void DnsStats(DnsStatsT& s) { s = DnsStatsT(); }
 void DnsFlushNegative() {}
+void DnsSetFallback(bool) {} // Windows only ever uses its own resolver
 #endif
 // A string that changes whenever the address the phone uses to reach the internet changes (Wi-Fi <-> mobile data, new DHCP lease, VPN up/down).
 // Connecting a UDP socket sends nothing; it only asks the kernel which source address the default route would use (no netlink / permissions needed).

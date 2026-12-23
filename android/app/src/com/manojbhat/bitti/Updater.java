@@ -65,7 +65,7 @@ final class Updater {
     /** Quiet look, at most once a day: only speaks up when there is a newer version. */
     static void daily(Activity a) {
         SharedPreferences p = a.getSharedPreferences(PREFS, 0); long day = System.currentTimeMillis() / 86400000L;
-        if (!auto(a) || p.getLong("day", 0) == day) return;
+        if (!auto(a) || Prefs.offline(a) || p.getLong("day", 0) == day) return;
         p.edit().putLong("day", day).apply(); check(a, true);
     }
 
@@ -76,14 +76,31 @@ final class Updater {
         if (!quiet) Toast.makeText(a, "Checking for updates…", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() { public void run() {
             String json = null, err = null;
-            try { json = fetch(url); } catch (Throwable t) { err = t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage()); }
+            try { json = fetch(a, url); } catch (Throwable t) { err = t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage()); }
             final String fj = json, fe = err;
             UI.post(new Runnable() { public void run() { if (!a.isFinishing()) onManifest(a, fj, fe, quiet); } });
         } }, "bitti-update-check").start();
     }
 
-    private static String fetch(String u) throws Exception {
-        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
+    /** Same route as the torrents: through the VPN when the VPN lock is on, through the proxy when one is set, and not at all in offline mode. */
+    static HttpURLConnection open(final Context c, String u) throws Exception {
+        if (Prefs.offline(c)) throw new Exception("Offline mode is on");
+        java.net.Proxy px = java.net.Proxy.NO_PROXY; int t = Prefs.proxyType(c);
+        if (t > 0) {
+            px = new java.net.Proxy(t == 1 ? java.net.Proxy.Type.SOCKS : java.net.Proxy.Type.HTTP, t == 1 ? java.net.InetSocketAddress.createUnresolved(Prefs.proxyHost(c), Prefs.proxyPort(c)) : new java.net.InetSocketAddress(Prefs.proxyHost(c), Prefs.proxyPort(c)));
+            final Context app = c.getApplicationContext();
+            java.net.Authenticator.setDefault(new java.net.Authenticator() { protected java.net.PasswordAuthentication getPasswordAuthentication() {   // only ever answers the proxy itself
+                return Prefs.proxyUser(app).length() > 0 && Prefs.proxyHost(app).equalsIgnoreCase(getRequestingHost()) && Prefs.proxyPort(app) == getRequestingPort() ? new java.net.PasswordAuthentication(Prefs.proxyUser(app), Prefs.proxyPass(app).toCharArray()) : null; } });
+        }
+        if (Prefs.vpnBind(c)) {
+            android.net.Network n = BittiService.vpnNetwork(c); if (n == null) throw new Exception("The VPN is not connected");
+            return (HttpURLConnection) (t > 0 ? n.openConnection(new URL(u), px) : n.openConnection(new URL(u)));
+        }
+        return (HttpURLConnection) (t > 0 ? new URL(u).openConnection(px) : new URL(u).openConnection());
+    }
+
+    private static String fetch(Context c, String u) throws Exception {
+        HttpURLConnection h = open(c, u);
         h.setConnectTimeout(10000); h.setReadTimeout(15000); h.setInstanceFollowRedirects(true);
         try {
             if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
@@ -136,6 +153,8 @@ final class Updater {
                 a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
                 return;
             }
+            if (Prefs.offline(a)) { info(a, "Download failed", "Offline mode is on"); return; }
+            if (Prefs.vpnBind(a) || Prefs.proxyType(a) > 0) { downloadSelf(a, url, sha); return; }   // the system's download manager knows neither the VPN lock nor the proxy
             final DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
             DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(url));
             rq.setTitle("BITTI update"); rq.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
@@ -153,6 +172,44 @@ final class Updater {
             else app.registerReceiver(br, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
             Toast.makeText(a, "Downloading update…", Toast.LENGTH_SHORT).show();
         } catch (Throwable t) { info(a, "Download failed", String.valueOf(t.getMessage())); }
+    }
+
+    private static void downloadSelf(final Activity a, final String url, final String sha) {
+        Toast.makeText(a, "Downloading update…", Toast.LENGTH_SHORT).show(); final Context app = a.getApplicationContext();
+        new Thread(new Runnable() { public void run() {
+            java.io.File f = new java.io.File(app.getCacheDir(), "update.apk"); String err = null;
+            try {
+                HttpURLConnection h = open(app, url); h.setConnectTimeout(15000); h.setReadTimeout(30000); MessageDigest md = MessageDigest.getInstance("SHA-256"); long got = 0;
+                try {
+                    if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
+                    InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(f); byte[] b = new byte[65536]; int n;
+                    try { while ((n = in.read(b)) > 0) { o.write(b, 0, n); md.update(b, 0, n); if ((got += n) > (64L << 20)) throw new Exception("file too large"); } } finally { o.close(); }
+                } finally { h.disconnect(); }
+                StringBuilder sb = new StringBuilder(); for (byte x : md.digest()) sb.append(String.format("%02x", x));
+                if (!sb.toString().equals(sha)) throw new Exception("checksum mismatch, file deleted");
+                installSession(app, f);
+            } catch (Throwable t) { err = String.valueOf(t.getMessage()); }
+            f.delete(); final String e = err;
+            if (e != null) UI.post(new Runnable() { public void run() { Toast.makeText(app, "Update failed: " + e, Toast.LENGTH_LONG).show(); } });
+        } }, "bitti-update-get").start();
+    }
+    /** Hands the verified file to Android's installer, which asks the person before it changes anything. */
+    private static void installSession(final Context app, java.io.File f) throws Exception {
+        android.content.pm.PackageInstaller pi = app.getPackageManager().getPackageInstaller(); final String act = "com.manojbhat.bitti.UPDATE_RESULT";
+        android.content.pm.PackageInstaller.SessionParams sp = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL); sp.setAppPackageName(app.getPackageName());
+        BroadcastReceiver br = new BroadcastReceiver() { public void onReceive(Context c, Intent i) {
+            int st = i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999); Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION && ask != null) { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
+            try { app.unregisterReceiver(this); } catch (Throwable ignored) { }
+            if (st > 0) Toast.makeText(c, "Update was not installed", Toast.LENGTH_LONG).show();
+        } };
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(br, new IntentFilter(act), Context.RECEIVER_NOT_EXPORTED); else app.registerReceiver(br, new IntentFilter(act));
+        int id = pi.createSession(sp); android.content.pm.PackageInstaller.Session s = pi.openSession(id);
+        try {
+            java.io.OutputStream o = s.openWrite("bitti.apk", 0, f.length()); InputStream in = new java.io.FileInputStream(f); byte[] b = new byte[65536]; int n;
+            try { while ((n = in.read(b)) > 0) o.write(b, 0, n); s.fsync(o); } finally { in.close(); o.close(); }
+            s.commit(android.app.PendingIntent.getBroadcast(app, id, new Intent(act).setPackage(app.getPackageName()), android.app.PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0)).getIntentSender());
+        } finally { s.close(); }
     }
 
     private static void verifyAndInstall(Context c, DownloadManager dm, long id, String sha) {
