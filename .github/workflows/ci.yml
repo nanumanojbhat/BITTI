@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }   # libtorrent has no package for newer ones yet
       - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: /tmp/rtc-linux, key: "rtc-linux-${{ hashFiles('tools/build_rtc.sh') }}" }
       - run: test -f /tmp/rtc-linux/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh linux /tmp/rtc-linux && rm -rf /tmp/rtc-linux/b-* /tmp/rtc-linux/mbed-src)
       - run: RTC_DIR=/tmp/rtc-linux bash tests/engine/build_native.sh
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64 ninja-build
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: /tmp/rtc-windows, key: "rtc-windows-${{ hashFiles('tools/build_rtc.sh') }}" }
       - run: test -f /tmp/rtc-windows/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh windows /tmp/rtc-windows && rm -rf /tmp/rtc-windows/b-* /tmp/rtc-windows/mbed-src)
       - run: RTC_DIR=/tmp/rtc-windows sh windows/build.sh
