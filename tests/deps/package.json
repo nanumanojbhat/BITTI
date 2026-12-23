@@ -4,6 +4,10 @@
   "description": "Real WebTorrent, used only to test BITTI against it. Nothing here ships with the app.",
   "dependencies": {
     "bittorrent-tracker": "11.2.3",
+    "ip": "file:./ip",
     "webtorrent": "3.0.21"
+  },
+  "overrides": {
+    "ip": "$ip"
   }
 }

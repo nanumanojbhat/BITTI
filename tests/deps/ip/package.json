@@ -1,0 +1,7 @@
+{
+  "name": "ip",
+  "version": "3.0.0-bitti",
+  "description": "Stands in for the npm package ip, which has a security hole and no fixed version. The test tracker only needs toString.",
+  "main": "index.js",
+  "private": true
+}
