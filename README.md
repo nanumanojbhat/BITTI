@@ -1,70 +1,87 @@
-<p align="center"><a href="https://nanumanojbhat.github.io/BITTI/"><img src="docs/img/card.png" width="860" alt="BITTI. Will it ever finish? The torrent client that answers."></a></p>
+<p align="center"><a href="https://nanumanojbhat.github.io/BITTI/"><img src="docs/img/card.png" width="860" alt="BITTI. 99% is the loneliest number."></a></p>
 
 <p align="center">
-<a href="https://github.com/nanumanojbhat/BITTI/releases/latest"><img src="https://img.shields.io/github/v/release/nanumanojbhat/BITTI?color=5b7cfa&label=release" alt="Latest release"></a>
-<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-5b7cfa" alt="Windows 10 and 11">
-<img src="https://img.shields.io/badge/Android-8%2B-4ade80" alt="Android 8 and newer">
-<img src="https://img.shields.io/badge/licence-pick%201%20of%2010-ffb547" alt="Pick one of ten licences">
+<a href="https://github.com/nanumanojbhat/BITTI/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnanumanojbhat%2FBITTI%2Fstats%2Fdownloads.json&style=for-the-badge" alt="Total downloads"></a>
+<a href="https://github.com/nanumanojbhat/BITTI/releases/latest"><img src="https://img.shields.io/github/v/release/nanumanojbhat/BITTI?color=5b7cfa&label=release&style=for-the-badge" alt="Latest release"></a>
+<a href="https://github.com/nanumanojbhat/BITTI/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nanumanojbhat/BITTI/ci.yml?branch=main&label=tests&style=for-the-badge" alt="Tests"></a>
+<img src="https://img.shields.io/badge/licence-pick%201%20of%2010-ffb547?style=for-the-badge" alt="Pick one of ten licences">
 </p>
 
-<p align="center"><b><a href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe">Windows setup</a></b> · <b><a href="https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-2.0.0.apk">Android APK</a></b> · <a href="https://nanumanojbhat.github.io/BITTI/">Project page</a> · <a href="docs/INSTALL.md">Install guide</a></p>
+<h3 align="center"><a href="https://github.com/nanumanojbhat/BITTI/releases/latest">Get it for Windows or Android</a> &nbsp;·&nbsp; <a href="https://nanumanojbhat.github.io/BITTI/">Play with it in your browser</a></h3>
 
-BITTI is a BitTorrent client for Windows and Android on one C++ engine written for it. It tells you whether a download can finish, why it is not faster, and what you can do about it.
+Somebody out there has your last piece. **BITTI** is the torrent client that tells you if they are online, why it is slow, and how to finish anyway. In words. Like a friend who knows torrents and has no patience for progress bars.
 
 ![BITTI on Windows](docs/img/windows.png)
 
-## What it does that we did not find in other clients
+## Six things we went looking for elsewhere and couldn't find
 
 | | |
 |---|---|
-| **Can it finish?** | Every torrent and file shows which pieces no connected peer has, and how far the connected ones can take you. |
-| **Why not faster?** | One measurement a second, and a sentence: your limit, your disk, no peers, no slot, or their upload speed. |
-| **Piece parcels** | Get only the missing pieces from a friend as a small file. Each piece is checked before use. |
-| **Swarm diary** | Learns the hours when a full copy is online. Says nothing until it has three days of data. |
-| **Last copy warning** | Tells you before you remove the only full copy anyone has seen. |
-| **Fake file stop** | A "film" that is really a program is paused. |
+| **Can it finish?** | "Yes", or "no, and these 20 pieces are why". For the torrent and for every file. |
+| **Why not faster?** | Five minutes of evidence, one guilty party, one sentence. If your PC is innocent it says so, and you can stop restarting the router. |
+| **Piece parcels** | Stuck at 97%? Text a friend. They send back a small file with only your missing pieces. By mail, USB stick or pigeon. |
+| **Swarm diary** | Learns when the full copy usually comes online. "Try between 19:00 and 23:00." |
+| **Last copy warning** | About to delete the only full copy anyone has seen? A tap on the shoulder. |
+| **Fake file stop** | A "film" that starts with `MZ` is a Windows program in a fake moustache. Paused. |
 
-We compared source code and public pages of eight clients on 23 December 2026. That is a search, not a proof. If you know one that has these, open an issue.
+We searched eight clients on 23 December 2026: source code where it exists, public pages where it does not. We could have missed one. Prove it in an issue and we will fix this table with a red face.
 
-## On Android
+## The whole engine fits in your pocket
 
 <p><img src="docs/img/phone-list.webp" width="24%" alt="List of torrents"> <img src="docs/img/phone-blocked.webp" width="24%" alt="A download that cannot finish yet"> <img src="docs/img/phone-ok.webp" width="24%" alt="A download that can finish"> <img src="docs/img/phone-light.webp" width="24%" alt="Light theme"></p>
 
-## Also inside
-uTP and TCP, DHT for IPv4 and IPv6, PEX, local discovery, encryption, hole punching, web seeds, magnet links, v2 torrents, streaming while downloading, RSS with rules, about 3,100 public trackers ([how they are used](docs/TRACKERS.md)), drive and disk-space guards, schedules, JSON-RPC, a Chrome extension, updates inside the app.
+Same C++ engine on the phone and the PC, same blunt answers. Pull the SD card mid-download and it waits politely for you to put it back.
+
+## Under the bonnet
+
+| Finds people | Moves data | Keeps it honest | Makes life easy |
+|---|---|---|---|
+| DHT over IPv4 and IPv6 | uTP that backs off for your video call | v1 and v2 hashing | Play before it is done |
+| [About 3,100 trackers](docs/TRACKERS.md) | TCP, encryption, hole punching | Blames the peer who sent the broken block | Waits for unplugged drives |
+| Peer exchange, local discovery | UPnP and NAT-PMP | SOCKS5 and HTTP proxy, IP filter | Stops before the disk is full |
+| RSS rules, IRC announces | Web seeds, rarest first, endgame | VPN kill switch on Windows | Unpacks, renames, tidies up |
+| Remembers good peers | Cross-seed without a second copy | Four kinds of signature | [JSON-RPC](docs/RPC_API.md) for your doorbell |
 
 ## Install
-**Windows**, in PowerShell:
+
+**Windows**, for people who like typing:
 ```powershell
 iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.0.0/BITTI-Setup-2.0.0.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
-Or run the setup and click. Windows may say the publisher is unknown, because the certificate is our own.
+For people who like clicking: run the setup and watch 81 pieces fly together. Windows will ask who we are, because our certificate is home-made. More info, then Run anyway.
 
-**Android:** open the APK on the phone, or `adb install BITTI-2.0.0.apk`. All steps: [docs/INSTALL.md](docs/INSTALL.md). Signatures: [docs/SIGNING.md](docs/SIGNING.md).
+**Android:** open the APK on the phone. Four permissions, once, on one screen.
 
-## What is tested
-- 32 checks with real transfers between several engines on one PC, 26 unit checks, 19 checks on the exact Android engine under emulation, 10 checks of the Android screens.
-- One seed to one downloader: 111 MiB/s with hashing and disk writes, both sides sharing two CPU cores. This says nothing about your line or swarm.
-- The Windows app and setup were run under Wine for this release. IPv6 on the wire and router port changes were not tested.
+Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.md](docs/SIGNING.md).
 
-## Limits
-No iPhone app. No WebTorrent peers. Hybrid torrents join the v1 swarm only. The Android VPN hold pauses transfers; it is not a firewall. BITTI has no telemetry, but it does contact GitHub for updates and tracker lists, and public DNS on Android when the phone's own DNS fails.
+## Numbers we can look in the eye
+- **111 MiB/s**, one seed to one downloader, hashed and written, with one two-core machine playing both roles. Your speed belongs to your line and your swarm.
+- **32 of 32** checks with real engines trading real files, 26 of 26 unit checks, 19 of 19 on the exact Android engine under emulation, 10 of 10 Android screens.
+- **0** ads, accounts and telemetry.
 
-## Build
+World's fastest? We will not say that, because nobody can.
+
+## The bad news, before you find it yourself
+- No iPhone app. If someone offers you one, run.
+- Browser (WebTorrent) peers can't join yet. Hybrid torrents join the v1 swarm only.
+- This release was tested under Wine and emulation. IPv6 on a real network and router port changes were not tested.
+- The Android VPN hold pauses transfers. It is a brake, not a firewall.
+- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you.
+
+## Build it yourself
 ```bash
 sh windows/build.sh                                                        # mingw-w64
 sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.0.0
 MBED_DIR=... sh android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
+MBED_DIR=... bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```
-Test: `MBED_DIR=... bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid`
-
-`engine/` shared C++ · `windows/` Direct2D app · `android/` Java app without Gradle · `packaging/` setup and PowerShell · `tests/` · `docs/` page, [RPC API](docs/RPC_API.md), notes
+`engine/` the brain · `windows/` Direct2D face · `android/` Java, no Gradle · `packaging/` the show-off installer · `tests/` the bullies · `docs/` the page
 
 ## Licence
-Pick any one of ten: MIT, Apache-2.0, BSD-3-Clause, MPL-2.0, GPL-3.0-or-later, LGPL-3.0-or-later, AGPL-3.0-or-later, Unlicense, 0BSD, CC0-1.0. See [LICENSE](LICENSE). Other people's parts: [THIRD-PARTY.md](THIRD-PARTY.md).
+Ten of them. Pick one: MIT, Apache-2.0, BSD-3-Clause, MPL-2.0, GPL-3.0-or-later, LGPL-3.0-or-later, AGPL-3.0-or-later, Unlicense, 0BSD, CC0-1.0. [LICENSE](LICENSE) · [other people's parts](THIRD-PARTY.md)
 
-Use BITTI for files you have the right to share.
+Share files you have the right to share.
 
-**Crafted by Manoj Bhat**
+<p align="center"><b>Crafted by Manoj Bhat</b></p>

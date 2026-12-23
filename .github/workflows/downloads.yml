@@ -1,0 +1,17 @@
+name: downloads
+on:
+  schedule: [{ cron: '23 */6 * * *' }]
+  workflow_dispatch:
+  push: { branches: [main], paths: ['.github/workflows/downloads.yml'] }
+permissions: { contents: write }
+jobs:
+  count: # adds up setup and APK downloads of all releases for the README badge; signatures and update checks are not counted
+    runs-on: ubuntu-latest
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          N=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].assets[]|select(.name|test("\\.(exe|apk)$"))|.download_count' | awk '{s+=$1} END {print s+0}')
+          mkdir out && cd out && git init -q -b stats
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"4ade80","total":%s}\n' "$N" "$N" > downloads.json; cat downloads.json
+          git add . && git -c user.name=stats -c user.email=stats@users.noreply.github.com commit -qm "$N downloads"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" stats
