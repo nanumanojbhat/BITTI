@@ -9,13 +9,14 @@ jobs:
       - run: sh windows/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: BITTI.exe, path: windows/BITTI.exe }
-  engine-android-test:
+  engine-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user-static python3
-      - name: Build mbedTLS (static, aarch64)
+      - name: Mbed TLS 3.6
         run: |
-          git clone --depth 1 --branch mbedtls-3.6.2 https://github.com/Mbed-TLS/mbedtls.git /tmp/mbed
-          # build steps live in android/build_daemon.sh header; see docs
-      - run: echo "daemon build + python3 tests/engine/test_daemon.py need the mbedTLS build; wire up once libmbed.a recipe is committed"
+          git clone --depth 1 --branch mbedtls-3.6.2 --recurse-submodules --shallow-submodules https://github.com/Mbed-TLS/mbedtls.git /tmp/mbed
+          make -C /tmp/mbed -j4 lib
+      - run: MBED_DIR=/tmp/mbed bash tests/engine/build_native.sh
+      - run: build/linux/unit
+      - run: python3 tests/engine/test_swarm.py build/linux/bittid
