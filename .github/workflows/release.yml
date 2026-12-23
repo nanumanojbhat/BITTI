@@ -19,7 +19,7 @@ jobs:
           cp packaging/windows-installer/BITTI-Setup.exe "dist/BITTI-Setup-${GITHUB_REF_NAME#v}.exe"
           (cd dist && sha256sum * > SHA256SUMS.txt)
       - name: Build provenance (Sigstore / SLSA)
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/*'
       - uses: softprops/action-gh-release@v2
