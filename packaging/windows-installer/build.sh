@@ -11,7 +11,11 @@ case "$VER" in *[!0-9.]*|'') echo "bad version: $VER" >&2; exit 1;; esac
 [ -f "$PAYLOAD" ] || { echo "payload not found: $PAYLOAD" >&2; exit 1; }
 head -c2 "$PAYLOAD" | grep -q MZ || { echo "payload is not a PE file: $PAYLOAD" >&2; exit 1; }
 mkdir -p build
-cp "$PAYLOAD" build/payload.bin
+python3 - "$PAYLOAD" build/payload.bin <<'PY'   # packed program, see inflate.h
+import struct, sys, zlib
+d = open(sys.argv[1], "rb").read(); z = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+open(sys.argv[2], "wb").write(b"BZP1" + struct.pack("<II", len(d), zlib.crc32(d)) + z.compress(d) + z.flush())
+PY
 
 V4=$(echo "$VER.0.0.0" | cut -d. -f1-4); VC=$(echo "$V4" | tr . ,)
 cat > build/setup.rc <<RC

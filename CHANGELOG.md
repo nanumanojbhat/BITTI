@@ -18,4 +18,4 @@
 - Exclude patterns that start with `(?i)` work.
 - Paused torrents show no speed; known good peers are tried at once after a restart.
 
-**Android:** 2.0.0 has a new signing key. Uninstall 1.2.0-beta first; downloaded files stay.
+**Android:** 2.0.0 has a new signing key. Uninstall any older BITTI first; downloaded files stay.

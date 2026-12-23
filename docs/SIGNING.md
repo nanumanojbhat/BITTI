@@ -5,7 +5,7 @@ Every release file carries several independent signatures. Use whichever tool yo
 | What | Signature | Check with |
 |---|---|---|
 | `BITTI-<v>.apk` | Android APK signature v1, v2, v3 and v4 (`.idsig`) from the BITTI release key | `apksigner verify --print-certs BITTI-<v>.apk` |
-| `BITTI-Setup-<v>.exe`, `BITTI-<v>.exe` | Windows Authenticode, SHA-256, RFC 3161 timestamp (self-issued certificate, see below) | PowerShell `Get-AuthenticodeSignature`, or `osslsigncode verify` |
+| `BITTI-Setup-<v>.exe` and the `BITTI.exe` it installs | Windows Authenticode, SHA-256, RFC 3161 timestamp (self-issued certificate, see below) | PowerShell `Get-AuthenticodeSignature`, or `osslsigncode verify` |
 | `SHA256SUMS.txt` | OpenSSH ed25519 signature (`.sig`) and OpenPGP signature (`.asc`) | `ssh-keygen -Y verify`, `gpg --verify` |
 | every release file | OpenSSH signature next to it (`<file>.sig`) | `ssh-keygen -Y verify` |
 | files built by CI | GitHub build provenance attestation (Sigstore, SLSA) | `gh attestation verify <file> -R nanumanojbhat/BITTI` |

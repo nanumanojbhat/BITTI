@@ -117,7 +117,7 @@ Needs Android 8.0 (API 26) or newer on an **arm64** phone.
 
 ### 2.3 Updating and removing
 - In-app: BITTI looks for a new version once a day. By hand: Settings > About > *Check for updates*. The APK is checked by SHA-256 and handed to the Android installer.
-- From 1.2.0-beta to 2.0.0: uninstall first, the signing key changed. Downloaded files stay.
+- From any older version to 2.0.0: uninstall first, the signing key changed. Downloaded files stay.
 - Update: install a newer APK signed with the same key over the old one (`adb install -r`). A different signing key forces uninstall first.
 - Remove: `& $adb uninstall com.manojbhat.bitti`
 

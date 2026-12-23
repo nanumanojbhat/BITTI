@@ -16,6 +16,7 @@
 // Exit codes: 0 ok, 1 error, 2 cancelled, 3 another setup is already running.
 #define LIFE_NO_ENGINE
 #include "../../windows/gui_lifecycle.cpp"
+#include "inflate.h"
 #include <d2d1.h>
 #include <dwrite.h>
 #include <shobjidl.h>
@@ -96,7 +97,9 @@ static bool IsElevated() {
 static bool Payload(const BYTE** p, DWORD* n) {
     HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(IDR_PAYLOAD), MAKEINTRESOURCEW(10) /* RT_RCDATA */); if (!r) return false;
     HGLOBAL g = LoadResource(nullptr, r); if (!g) return false;
-    *p = (const BYTE*)LockResource(g); *n = SizeofResource(nullptr, r); return *p && *n > 1024 && (*p)[0] == 'M' && (*p)[1] == 'Z';
+    static std::vector<uint8_t> app; const BYTE* z = (const BYTE*)LockResource(g); if (!z) return false;
+    if (app.empty() && !unpack::Unpack(z, SizeofResource(nullptr, r), app)) { app.clear(); return false; } // checks size, CRC-32 and the program header
+    *p = app.data(); *n = (DWORD)app.size(); return true;
 }
 static int64_t FileSize(const std::wstring& p) { WIN32_FILE_ATTRIBUTE_DATA a; if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) return 0; return ((int64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow; }
 

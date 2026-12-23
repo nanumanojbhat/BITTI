@@ -16,8 +16,8 @@ winsign() { # in out
   else osslsigncode sign -certs "$KEYS/bitti-codesign.crt" -key "$KEYS/bitti-codesign.key" -h sha256 -n "BITTI" -i "https://github.com/nanumanojbhat/BITTI" -in "$1" -out "$2" >/dev/null && echo "signed (no timestamp server reachable) $2"; fi
 }
 # Windows: sign the app, build the installer around the signed app, sign the installer
-winsign "$R/windows/BITTI.exe" "$D/BITTI-$VERSION.exe"
-(cd "$R/packaging/windows-installer" && sh build.sh "$D/BITTI-$VERSION.exe" "$VERSION" >/dev/null)
+winsign "$R/windows/BITTI.exe" "$R/build/BITTI-signed.exe"
+(cd "$R/packaging/windows-installer" && sh build.sh "$R/build/BITTI-signed.exe" "$VERSION" >/dev/null)
 winsign "$R/packaging/windows-installer/BITTI-Setup.exe" "$D/BITTI-Setup-$VERSION.exe"
 # Android: v1+v2+v3+v4
 APK_IN=$R/build/android/apk/aligned.apk
@@ -31,9 +31,9 @@ cp "$R/chrome-extension.zip" "$D/" 2>/dev/null || (cd "$R" && zip -qr "$D/chrome
 # checksums + signatures
 cp "$R/keys/bitti-release-gpg.asc" "$R/keys/bitti-codesign.crt" "$D/"
 (cd "$D" && python3 "$R/tools/make_update_manifest.py" "$VERSION" "https://github.com/nanumanojbhat/BITTI/releases/download/v$VERSION" "BITTI-Setup-$VERSION.exe" "BITTI-$VERSION.apk" "${NOTES:-}" >/dev/null)
-(cd "$D" && sha256sum BITTI-$VERSION.exe BITTI-Setup-$VERSION.exe BITTI-$VERSION.apk chrome-extension.zip update.json > SHA256SUMS.txt)
+(cd "$D" && sha256sum BITTI-Setup-$VERSION.exe BITTI-$VERSION.apk chrome-extension.zip update.json > SHA256SUMS.txt)
 ssh-keygen -Y sign -f "$KEYS/bitti-release-ed25519" -n file "$D/SHA256SUMS.txt" >/dev/null && echo "ssh signature written"
-for f in BITTI-$VERSION.apk BITTI-Setup-$VERSION.exe BITTI-$VERSION.exe; do ssh-keygen -Y sign -f "$KEYS/bitti-release-ed25519" -n file "$D/$f" >/dev/null; done
+for f in BITTI-$VERSION.apk BITTI-Setup-$VERSION.exe; do ssh-keygen -Y sign -f "$KEYS/bitti-release-ed25519" -n file "$D/$f" >/dev/null; done
 if gpg --list-secret-keys "BITTI release" >/dev/null 2>&1; then gpg --batch --yes --armor --detach-sign -u "BITTI release" "$D/SHA256SUMS.txt" && echo "gpg signature written"; fi
 echo "allowed-signers:"; printf 'bitti-release %s\n' "$(cut -d' ' -f1-2 "$KEYS/bitti-release-ed25519.pub")" | tee "$D/allowed_signers"
 ls -l "$D"

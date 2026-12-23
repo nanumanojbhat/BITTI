@@ -11,7 +11,7 @@
 
 BITTI is a BitTorrent client for Windows and Android on one C++ engine written for it. It tells you whether a download can finish, why it is not faster, and what you can do about it.
 
-![BITTI on Windows, demo data](docs/img/windows.png)
+![BITTI on Windows](docs/img/windows.png)
 
 ## What it does that we did not find in other clients
 
