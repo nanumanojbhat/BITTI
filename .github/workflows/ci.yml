@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }   # libtorrent has no package for newer ones yet
       - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
       - uses: actions/cache@v4
         with: { path: /tmp/rtc-linux, key: "rtc-linux-${{ hashFiles('tools/build_rtc.sh') }}" }
