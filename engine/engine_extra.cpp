@@ -320,7 +320,8 @@ static std::vector<std::string> ParseTrackerList(const bytes& body) {
 static std::vector<std::string> ArrToVec(const char* const* a) { std::vector<std::string> v; for (int i = 0; a[i]; i++) v.push_back(a[i]); return v; }
 static std::vector<std::string> BuiltinMerged() { return MergeTrackers({ ArrToVec(kBuiltinBest), ArrToVec(kBuiltinIps), ArrToVec(kBuiltinLive), ArrToVec(kBuiltinRest), ArrToVec(kBuiltinMore), ArrToVec(kBuiltinTail) }); }
 // long-tail tracker: only in the unverified list and never answered yet
-bool TrackerIsTail(const std::string& u) { static const std::set<std::string> s = [] { std::set<std::string> r; for (int i = 0; kBuiltinTail[i]; i++) r.insert(kBuiltinTail[i]); return r; }(); return s.count(u) != 0; }
+static std::set<std::string> g_liveSet; // answered in the last daily check of the BITTI repository (g_cs)
+bool TrackerIsTail(const std::string& u) { if (g_liveSet.count(u)) return false; static const std::set<std::string> s = [] { std::set<std::string> r; for (int i = 0; kBuiltinTail[i]; i++) r.insert(kBuiltinTail[i]); return r; }(); return s.count(u) != 0; }
 std::vector<std::string> PublicTrackers() {
     if (g_pubTrackers.empty()) g_pubTrackers = BuiltinMerged();
     return g_pubTrackers;
@@ -409,6 +410,7 @@ static DWORD WINAPI TrackerListThread(LPVOID) {
         static const std::string G = "https://raw.githubusercontent.com/ngosang/trackerslist/master/", M = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/";
         if (const char* o = getenv("BITTI_TRACKERLIST")) srcs.push_back({ "test override", o, "", 0 }); // test override
         else {
+            srcs.push_back({ "BITTI daily check", "https://raw.githubusercontent.com/nanumanojbhat/BITTI/data/trackers.txt", "https://cdn.jsdelivr.net/gh/nanumanojbhat/BITTI@data/trackers.txt", 7 }); // every tracker in it answered today
             srcs.push_back({ "ngosang best", G + "trackers_best.txt", M + "trackers_best.txt", 0 });
             srcs.push_back({ "ngosang best ip", G + "trackers_best_ip.txt", M + "trackers_best_ip.txt", 1 });
             srcs.push_back({ "ngosang all http", G + "trackers_all_http.txt", M + "trackers_all_http.txt", 4 });
@@ -419,7 +421,7 @@ static DWORD WINAPI TrackerListThread(LPVOID) {
             srcs.push_back({ "cf.trackerslist best", "https://cf.trackerslist.com/best.txt", "", 3 });
             srcs.push_back({ "newtrackon stable", "https://newtrackon.com/api/stable", "", 3 });
         }
-        std::vector<std::string> grp[7]; int okSrc = 0; std::vector<TrackerListSource> info;
+        std::vector<std::string> grp[8]; int okSrc = 0; std::vector<TrackerListSource> info;
         for (auto& sr : srcs) {
             if (!g_running) break;
             u64 t0 = NowMs(); bytes body; std::wstring err; bool ok = HttpFetch(sr.url, body, err, 1 << 20);
@@ -431,10 +433,11 @@ static DWORD WINAPI TrackerListThread(LPVOID) {
         if (okSrc > 0) {
             failStreak = 0;
             std::vector<std::string> best = ArrToVec(kBuiltinBest), ips = ArrToVec(kBuiltinIps), rest = ArrToVec(kBuiltinRest);
-            std::vector<std::string> fetched = MergeTrackers({ grp[0], grp[3], grp[1], grp[4], grp[5], grp[6], grp[2] });
+            std::vector<std::string> live = grp[7]; if (grp[7].size() > 120) grp[7].resize(120); // the best answered ones go first, the rest only lose their "unproven" mark
+            std::vector<std::string> fetched = MergeTrackers({ grp[7], grp[0], grp[3], grp[1], grp[4], grp[5], grp[6], grp[2] });
             std::string txt; for (auto& u : fetched) txt += u + "\n";
             WriteWholeFileAtomic(cache, txt);
-            Lock l; g_pubTrackers = MergeTrackers({ grp[0], best, grp[3], grp[1], ips, grp[4], grp[5], grp[6], grp[2], ArrToVec(kBuiltinLive), rest, ArrToVec(kBuiltinMore), ArrToVec(kBuiltinTail) }); g_listInfo.sources = info; g_listInfo.updatedAt = UnixNow(); ApplyPublicTrackersAll();
+            Lock l; if (!live.empty()) g_liveSet = std::set<std::string>(live.begin(), live.end()); g_pubTrackers = MergeTrackers({ grp[7], grp[0], best, grp[3], grp[1], ips, grp[4], grp[5], grp[6], grp[2], ArrToVec(kBuiltinLive), rest, ArrToVec(kBuiltinMore), ArrToVec(kBuiltinTail) }); g_listInfo.sources = info; g_listInfo.updatedAt = UnixNow(); ApplyPublicTrackersAll();
         } else { failStreak++; Lock l; g_listInfo.sources = info; }
         // success: refresh every 12 h; failure: 1, 2, 4 ... up to 30 minutes (the network may simply not be up yet)
         int waitS = okSrc > 0 ? 12 * 3600 : std::min(30 * 60, 60 << std::min(failStreak - 1, 5));

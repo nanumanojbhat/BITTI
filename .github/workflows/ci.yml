@@ -1,24 +1,64 @@
 name: ci
 on: [push, pull_request]
 jobs:
-  windows-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y mingw-w64
-      - run: sh windows/build.sh
-      - run: sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 0.0.1
-      - run: g++ -O2 tests/engine/unpack.cpp -o /tmp/unpack && /tmp/unpack packaging/windows-installer/build/payload.bin windows/BITTI.exe
-      - uses: actions/upload-artifact@v4
-        with: { name: BITTI.exe, path: windows/BITTI.exe }
   engine-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Mbed TLS 3.6
-        run: |
-          git clone --depth 1 --branch mbedtls-3.6.2 --recurse-submodules --shallow-submodules https://github.com/Mbed-TLS/mbedtls.git /tmp/mbed
-          make -C /tmp/mbed -j4 lib
-      - run: MBED_DIR=/tmp/mbed bash tests/engine/build_native.sh
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+      - uses: actions/cache@v4
+        with: { path: /tmp/rtc-linux, key: "rtc-linux-${{ hashFiles('tools/build_rtc.sh') }}" }
+      - run: test -f /tmp/rtc-linux/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh linux /tmp/rtc-linux && rm -rf /tmp/rtc-linux/b-* /tmp/rtc-linux/mbed-src)
+      - run: RTC_DIR=/tmp/rtc-linux bash tests/engine/build_native.sh
       - run: build/linux/unit
       - run: sudo python3 tests/engine/test_swarm.py build/linux/bittid   # root: one test plugs in a pretend drive under /mnt
+      - name: Real WebTorrent in a real Chromium
+        run: |
+          mkdir /tmp/wt && cd /tmp/wt && npm init -y >/dev/null && npm i webtorrent@3 bittorrent-tracker@11 && cd - && pip install -q playwright && playwright install --with-deps chromium
+          WT_DIR=/tmp/wt python3 tests/engine/test_webtorrent.py build/linux/bittid
+  windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64 ninja-build
+      - uses: actions/cache@v4
+        with: { path: /tmp/rtc-windows, key: "rtc-windows-${{ hashFiles('tools/build_rtc.sh') }}" }
+      - run: test -f /tmp/rtc-windows/lib/libdatachannel.a || (RTC_SRC=/tmp/rtc-src bash tools/build_rtc.sh windows /tmp/rtc-windows && rm -rf /tmp/rtc-windows/b-* /tmp/rtc-windows/mbed-src)
+      - run: RTC_DIR=/tmp/rtc-windows sh windows/build.sh
+      - run: sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" "$(grep -oE 'APP_VERSION_A +"[0-9.]+' engine/brand.h | grep -oE '[0-9.]+$')"
+      - run: g++ -O2 tests/engine/unpack.cpp -o /tmp/unpack && /tmp/unpack packaging/windows-installer/build/payload.bin windows/BITTI.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "windows/BITTI.exe\npackaging/windows-installer/BITTI-Setup.exe" }
+  real-windows:
+    needs: windows-build
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: w }
+      - name: Install, look, check
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($n) { $b = [Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.X, $b.Y, 0, 0, $m.Size); New-Item -ItemType Directory -Force shots | Out-Null; $m.Save("$PWD\shots\$n.png") }
+          $setup = (Get-ChildItem w -Recurse -Filter BITTI-Setup.exe).FullName
+          $p = Start-Process $setup -PassThru; Start-Sleep 5; Shot setup; Stop-Process $p -Force; Start-Sleep 1
+          $p = Start-Process $setup -ArgumentList '/S','/firewall' -PassThru -Wait; "setup exit code $($p.ExitCode)"; if ($p.ExitCode -ne 0) { exit 1 }
+          $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*'; $k | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, URLInfoAbout
+          $exe = Join-Path $k.InstallLocation 'BITTI.exe'; if (-not (Test-Path $exe)) { throw 'not installed' }
+          $r = Get-NetFirewallRule | ? DisplayName -like 'BITTI*'; "firewall rules: $($r.Count)"; if (-not $r) { throw 'no firewall rule' }
+          (Get-ItemProperty 'HKCU:\Software\Classes\magnet\shell\open\command').'(default)'
+          "EXE=$exe" >> $env:GITHUB_ENV
+          Start-Process $exe; Start-Sleep 8; Shot app; Get-Process BITTI | Format-Table Id, WorkingSet64; Stop-Process -Name BITTI -Force; Start-Sleep 2
+      - name: BITTI.exe against real WebTorrent in a real Chromium
+        run: |
+          mkdir wt | Out-Null; cd wt; npm init -y | Out-Null; npm i webtorrent@3 bittorrent-tracker@11; cd ..; pip install -q playwright; playwright install chromium
+          $env:WT_DIR = "$PWD\wt"; $env:DL_WIN = "$env:RUNNER_TEMP\dl"; Remove-Item "$env:APPDATA\BITTI" -Recurse -Force -ErrorAction SilentlyContinue
+          python tests/engine/test_windows_app.py $env:EXE $env:APPDATA; if ($LASTEXITCODE) { exit 1 }
+      - name: Uninstall
+        run: |
+          $u = Get-ChildItem (Split-Path $env:EXE) -Filter 'Uninstall*.exe'; Start-Process $u.FullName -ArgumentList '/uninstall','/S' -Wait; Start-Sleep 5
+          if (Test-Path $env:EXE) { throw 'still there' }; 'removed'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-screens, path: shots }

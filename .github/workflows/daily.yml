@@ -1,0 +1,47 @@
+name: daily
+# Keeps BITTI in step with the projects it depends on. Data (tracker lists) goes live by itself, because the app treats it as untrusted text.
+# Code never does: a new library version is built and tested here, then reported in an issue. A person signs and releases.
+on:
+  schedule: [{ cron: '41 21 * * *' }]
+  workflow_dispatch:
+  push: { branches: [main], paths: ['.github/workflows/daily.yml', 'tools/sync_trackers.py'] }
+jobs:
+  trackers:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/sync_trackers.py out
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd out && git init -q -b data && git add . && git -c user.name=daily -c user.email=daily@users.noreply.github.com commit -qm "$(date -u +%F): $(wc -l < trackers.txt) trackers answered"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" data
+  libraries:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, issues: write }
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          MB=$(git ls-remote --tags https://github.com/Mbed-TLS/mbedtls.git 'mbedtls-3.6.*' | grep -oE 'mbedtls-3\.6\.[0-9]+$' | sort -V | tail -1)
+          DC=$(git ls-remote --tags https://github.com/paullouisageneau/libdatachannel.git 'v0.*' | grep -oE 'v0\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          DCS=$(git ls-remote https://github.com/paullouisageneau/libdatachannel.git "refs/tags/$DC^{}" "refs/tags/$DC" | tail -1 | cut -f1)
+          NOW_MB=$(grep -oE 'mbedtls-3\.6\.[0-9]+' tools/build_rtc.sh | head -1); NOW_DC=$(grep -oE '^LDC=\S+' tools/build_rtc.sh | cut -d= -f2)
+          echo "Mbed TLS: ours $NOW_MB, newest $MB. libdatachannel: ours $NOW_DC, newest release $DC ($DCS)." | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone -q --filter=blob:none --no-checkout https://github.com/paullouisageneau/libdatachannel.git /tmp/dc
+          NEWDC=no; git -C /tmp/dc merge-base --is-ancestor "$DCS" "$NOW_DC" || NEWDC=yes
+          { echo "mb=$MB"; echo "dc=$DC"; echo "dcs=$DCS"; [ "$MB" != "$NOW_MB" ] || [ $NEWDC = yes ] && echo new=yes || echo new=no; echo "newdc=$NEWDC"; } >> "$GITHUB_OUTPUT"
+      - if: steps.v.outputs.new == 'yes'
+        id: t
+        continue-on-error: true
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          sed -i "s/mbedtls-3\.6\.[0-9]*/${{ steps.v.outputs.mb }}/" tools/build_rtc.sh; [ "${{ steps.v.outputs.newdc }}" = no ] || sed -i "s/^LDC=.*/LDC=${{ steps.v.outputs.dcs }}/" tools/build_rtc.sh
+          bash tools/build_rtc.sh linux /tmp/rtc && RTC_DIR=/tmp/rtc bash tests/engine/build_native.sh && build/linux/unit && sudo python3 tests/engine/test_swarm.py build/linux/bittid
+          mkdir /tmp/wt && (cd /tmp/wt && npm init -y >/dev/null && npm i webtorrent bittorrent-tracker@11) && pip install -q playwright && playwright install --with-deps chromium
+          WT_DIR=/tmp/wt python3 tests/engine/test_webtorrent.py build/linux/bittid
+      - if: steps.v.outputs.new == 'yes'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          T="Library update: ${{ steps.v.outputs.mb }}, libdatachannel ${{ steps.v.outputs.dc }}"
+          gh issue list -R "$GITHUB_REPOSITORY" --state all --search "in:title \"$T\"" --json number -q '.[0].number' | grep -q . || gh issue create -R "$GITHUB_REPOSITORY" -t "$T" -b "Built and tested with the new versions: **${{ steps.t.outcome }}**. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
