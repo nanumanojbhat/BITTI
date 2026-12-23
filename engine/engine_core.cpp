@@ -71,7 +71,7 @@ static void SaveSettings() {
     d["done"] = BVal::Int(s.doneAction); d["sch"] = BVal::Int(s.schedEnabled); d["schf"] = BVal::Int(s.schedFrom); d["scht"] = BVal::Int(s.schedTo); d["schd"] = BVal::Int(s.schedDays);
     d["ask"] = BVal::Int(s.askOnAdd);
     d["lsd"] = BVal::Int(s.lsd); d["enc"] = BVal::Int(s.encryption); d["pubtr"] = BVal::Int(s.addPublicTrackers);
-    d["mcache"] = BVal::Int(s.metadataCache); d["natpmp"] = BVal::Int(s.natpmp); d["dlm"] = BVal::Int(s.dataLimitMB); d["dlp"] = BVal::Int(s.dataLimitPeriod); d["dlu"] = BVal::Int(s.dataLimitCountUp); d["utp"] = BVal::Int(s.utp);
+    d["natpmp"] = BVal::Int(s.natpmp); d["dlm"] = BVal::Int(s.dataLimitMB); d["dlp"] = BVal::Int(s.dataLimitPeriod); d["dlu"] = BVal::Int(s.dataLimitCountUp); d["utp"] = BVal::Int(s.utp);
     d["ipf"] = BVal::Int(s.ipFilter); d["ipfp"] = BVal::Str(ToUtf8(s.ipFilterPath));
     d["pxt"] = BVal::Int(s.proxyType); d["pxh"] = BVal::Str(ToUtf8(s.proxyHost)); d["pxp"] = BVal::Int(s.proxyPort); d["pxu"] = BVal::Str(ToUtf8(s.proxyUser)); d["pxw"] = BVal::Str(ProtectStr(ToUtf8(s.proxyPass)));
     d["pxpe"] = BVal::Int(s.proxyPeers); d["pxtr"] = BVal::Int(s.proxyTrackers); d["pxs"] = BVal::Int(s.proxyStrict); d["bind"] = BVal::Str(ToUtf8(s.bindAdapter)); d["kill"] = BVal::Int(s.killSwitch);
@@ -106,7 +106,7 @@ static void LoadSettings() {
         s.doneAction = (int)d.num("done"); s.schedEnabled = d.num("sch") != 0; s.schedFrom = (int)d.num("schf", 1); s.schedTo = (int)d.num("scht", 7); s.schedDays = (int)d.num("schd", 127);
         s.askOnAdd = d.num("ask", 1) != 0;
         s.lsd = d.num("lsd", 1) != 0; s.encryption = (int)d.num("enc", 1); s.addPublicTrackers = d.num("pubtr", 1) != 0;
-        s.metadataCache = d.num("mcache") != 0; s.natpmp = d.num("natpmp", 1) != 0; s.dataLimitMB = (int)std::max<int64_t>(0, d.num("dlm")); s.dataLimitPeriod = (int)std::min<int64_t>(3, std::max<int64_t>(0, d.num("dlp"))); s.dataLimitCountUp = d.num("dlu", 1) != 0; s.utp = d.num("utp", 1) != 0;
+        s.natpmp = d.num("natpmp", 1) != 0; s.dataLimitMB = (int)std::max<int64_t>(0, d.num("dlm")); s.dataLimitPeriod = (int)std::min<int64_t>(3, std::max<int64_t>(0, d.num("dlp"))); s.dataLimitCountUp = d.num("dlu", 1) != 0; s.utp = d.num("utp", 1) != 0;
         s.ipFilter = d.num("ipf") != 0; s.ipFilterPath = FromUtf8(d.str("ipfp"));
         s.proxyType = (int)std::min<int64_t>(2, std::max<int64_t>(0, d.num("pxt"))); s.proxyHost = FromUtf8(d.str("pxh")); s.proxyPort = (int)d.num("pxp", 1080); s.proxyUser = FromUtf8(d.str("pxu")); s.proxyPass = FromUtf8(UnprotectStr(d.str("pxw")));
         s.proxyPeers = d.num("pxpe", 1) != 0; s.proxyTrackers = d.num("pxtr", 1) != 0; s.proxyStrict = d.num("pxs", 1) != 0; s.bindAdapter = FromUtf8(d.str("bind")); s.killSwitch = d.num("kill", 1) != 0;
@@ -1771,7 +1771,6 @@ static void EngineLog(u64 now) {
 }
 
 extern int g_ipFilterGen;
-static void MaybeMetaCache(Torrent* t);
 static int g_ipFilterSeen = 0;
 
 static void Tick(double secs) {
@@ -1921,7 +1920,6 @@ static void Tick(double secs) {
         if (now - t->lastChoke > 10000) { t->lastChoke = now; Choke(t); }
         V2Tick(t);
         WebSeedSchedule(t);
-        if (!t->hasMeta) MaybeMetaCache(t);
         if (now - t->lastSave > (u64)((t->state == TS_DOWNLOADING || t->state == TS_METADATA) ? std::max(10, g_set.resumeSaveSecs) * 1000 : 90000)) SaveResume(t); // 30 s (setting) while downloading, 90 s otherwise; atomic temp+rename
         else if (t->pcDirty && now - t->lastPcSave > 15000) { t->pcDirty = false; t->lastPcSave = now; SavePeerCache(t); } // WP8: a new good peer reaches the disk within 15 s, not only at the 90 s resume save (the daemon can be killed any time)
     }
@@ -2438,8 +2436,8 @@ void eng::SetSettings(const Settings& s) {
 }
 
 // ============================================================== API: adding
-struct MetaJob { bytes ih; std::string url; }; // url empty: the public metadata cache (opt-in setting); otherwise the magnet's own xs= source
-static DWORD WINAPI MetaCacheThread(LPVOID arg);
+struct MetaJob { bytes ih; std::string url; }; // a .torrent address named by the magnet itself (xs=)
+static DWORD WINAPI MagnetSourceThread(LPVOID arg);
 static int FinishAdd(Torrent* t, const std::wstring& saveDir, bool paused, const std::wstring& category) {
     t->id = g_nextId++; t->saveDir = (saveDir.empty() || saveDir.find_first_not_of(L" ") == std::wstring::npos) ? g_set.downloadDir : saveDir; t->userPaused = paused; t->category = category;
     { bool cs = false; t->saveDir = AutoPreAdd(t, t->saveDir, cs); t->crossSeed = cs; if (t->hasMeta) AutoOnMeta(t); }
@@ -2504,6 +2502,11 @@ int eng::AddTorrentFile(const std::wstring& path, const std::wstring& saveDir, b
     size_t sl = path.find_last_of(L"\\/"); return AddTorrentDataSrc(data, saveDir, paused, err, prios, category, L".torrent file: " + (sl == std::wstring::npos ? path : path.substr(sl + 1)));
 }
 
+// itorrents.org was taken over in 2026 and handed out altered torrents. The hash check would refuse them, but asking alone gives away what is wanted.
+bool KnownBadSource(const std::string& url) {
+    size_t a = url.find("://"); if (a == std::string::npos) return false; std::string h = url.substr(a + 3); h = h.substr(0, h.find_first_of("/?#")); size_t at = h.rfind('@'); if (at != std::string::npos) h = h.substr(at + 1); h = h.substr(0, h.find(':'));
+    for (auto& c : h) c = (char)tolower((unsigned char)c); while (!h.empty() && h.back() == '.') h.pop_back(); const std::string bad = "itorrents.org"; return h == bad || (h.size() > bad.size() && h.compare(h.size() - bad.size() - 1, std::string::npos, "." + bad) == 0);
+}
 int eng::AddMagnet(const std::string& uriIn, const std::wstring& saveDir, bool paused, std::wstring& err, const std::wstring& category) {
     bytes ih2m;
     std::string uri = uriIn; while (!uri.empty() && isspace((unsigned char)uri.back())) uri.pop_back(); while (!uri.empty() && isspace((unsigned char)uri[0])) uri.erase(0, 1);
@@ -2541,7 +2544,7 @@ int eng::AddMagnet(const std::string& uriIn, const std::wstring& saveDir, bool p
     for (auto& u : wss) AddWebSeed(t, u);
     int newId = FinishAdd(t, saveDir, paused, category);
     for (auto& hp : pes) eng::AddPeer(newId, hp); // numeric addresses are added at once; a host name is resolved on a worker thread
-    for (auto& u : xss) { HANDLE h = CreateThread(nullptr, 0, MetaCacheThread, new MetaJob{ ih, u }, 0, nullptr); if (h) CloseHandle(h); }
+    for (auto& u : xss) if (!KnownBadSource(u)) { HANDLE h = CreateThread(nullptr, 0, MagnetSourceThread, new MetaJob{ ih, u }, 0, nullptr); if (h) CloseHandle(h); }
     return newId;
 }
 
@@ -2580,10 +2583,9 @@ void eng::ResumeAll() { Lock l; for (auto t : g_torrents) { t->userPaused = fals
 void eng::SetForceStart(int id, bool on) { Lock l; if (Torrent* t = FindTorrent(id)) { t->forceStart = on; if (on) { t->userPaused = false; t->finishedStop = false; } } }
 void eng::Remove(int id, bool del) { Lock l; if (Torrent* t = FindTorrent(id)) { t->removeReq = del ? 2 : 1; t->checkCancel = true; t->moveCancel = true; } }
 void eng::Recheck(int id) { Lock l; if (Torrent* t = FindTorrent(id)) t->recheckReq = true; }
-// metadata cache fallback (opt-in): fetch <hash>.torrent and accept it only if SHA-1(info) matches
-static DWORD WINAPI MetaCacheThread(LPVOID arg) {
-    MetaJob* job = (MetaJob*)arg; bytes* ih = &job->ih; std::string hex = ToHex(*ih); for (auto& c : hex) c = (char)toupper((unsigned char)c);
-    std::string url = !job->url.empty() ? job->url : getenv("BITTI_METACACHE") ? std::string(getenv("BITTI_METACACHE")) + hex + ".torrent" : "https://itorrents.org/torrent/" + hex + ".torrent";
+// the magnet's own .torrent address: accepted only if SHA-1(info) matches the magnet. File lists otherwise come from peers; BITTI asks no public cache.
+static DWORD WINAPI MagnetSourceThread(LPVOID arg) {
+    MetaJob* job = (MetaJob*)arg; bytes* ih = &job->ih; const std::string& url = job->url;
     bytes body; std::wstring err;
     if (HttpFetch(url, body, err, 64 << 20)) {
         BDecoder dec(body); BVal root = dec.parse();
@@ -2597,12 +2599,7 @@ static DWORD WINAPI MetaCacheThread(LPVOID arg) {
     }
     delete job; return 0;
 }
-static void MaybeMetaCache(Torrent* t) {
-    if (OfflineMode() || !g_set.metadataCache || t->hasMeta || t->metaCacheTried || t->activeSecs < 15) return;
-    t->metaCacheTried = true;
-    HANDLE h = CreateThread(nullptr, 0, MetaCacheThread, new MetaJob{ t->ih, std::string() }, 0, nullptr); if (h) CloseHandle(h);
-}
-void eng::FindMorePeers(int id) { Lock l; if (Torrent* t = FindTorrent(id)) { FindMore(t, true); t->metaCacheTried = false; if (t->activeSecs < 15) t->activeSecs = 15; MaybeMetaCache(t); } }
+void eng::FindMorePeers(int id) { Lock l; if (Torrent* t = FindTorrent(id)) { FindMore(t, true); } }
 void eng::Reannounce(int id) { Lock l; if (Torrent* t = FindTorrent(id)) { for (auto& tr : t->trackers) if (!tr.busy) { tr.next = 0; tr.force = true; } t->lastDht = 0; } } // force: a manual reannounce ignores the tracker health table
 void eng::SetSequential(int id, bool on) { Lock l; if (Torrent* t = FindTorrent(id)) t->sequential = on; }
 void eng::SetTorrentLimits(int id, int d, int u) { Lock l; if (Torrent* t = FindTorrent(id)) { t->dlLimit = std::max(0, d); t->ulLimit = std::max(0, u); } }

@@ -91,7 +91,6 @@ struct Settings {
     int encryption = 1;           // protocol encryption (MSE/PE): 0 plaintext only, 1 prefer encrypted (allow plaintext), 2 require encrypted
     bool addPublicTrackers = true; // add the built-in public tracker list to non-private torrents
     bool ipFilter = false; std::wstring ipFilterPath; // eMule .dat / PeerGuardian .p2p range list
-    bool metadataCache = false;   // magnets: also try a public .torrent cache (itorrents.org) when peers are slow; off = privacy
     bool natpmp = true;           // NAT-PMP port mapping (in addition to UPnP)
     int dataLimitMB = 0; int dataLimitPeriod = 0; bool dataLimitCountUp = true; // data accountant: 0 off, 1 daily, 2 weekly (Mon-Sun), 3 monthly; limit in MiB (down + optionally up)
     bool utp = true;              // µTP (BEP 29) transport: lets uTorrent/BitTorrent/libtorrent peers that prefer UDP connect to us and lets us reach them
@@ -251,7 +250,7 @@ namespace eng {
     // Move a torrent's data to another folder (pauses activity, moves on a worker thread, resumes).
     // Progress in TorrentSnap.moving / moveProgress; result as an event + TorrentSnap.error on failure.
     bool MoveStorage(int id, const std::wstring& newDir);
-    // re-announce all trackers (respecting their min interval), fresh DHT/LSD lookup, retry failed peers, metadata cache (if enabled)
+    // re-announce all trackers (respecting their min interval), fresh DHT/LSD lookup, retry failed peers
     void FindMorePeers(int id);
     // dependency chain: torrent `id` waits (queued) until torrent `afterId` has completed. afterId = 0 clears it. Cycles are rejected.
     bool SetStartAfter(int id, int afterId);

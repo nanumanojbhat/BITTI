@@ -145,6 +145,10 @@ try:
     g = P.call("settings.get"); check("the password is never sent back to the app", "s3cret" not in json.dumps(g) and g["proxyPassSet"])
     a, n = fresh(2); check("HTTP proxy: download completes", wait(lambda: t(P, n)["progress"] == 1), t(P, n)); check("HTTP proxy: nothing goes around it", "http 10.77.0.1:23001" in proxylog() and not direct(a), direct(a)[:5])
 
+    # ---- a magnet nobody has: which web servers does BITTI ask? The proxy sees every host name. Old settings and the magnet itself both point to the cache that was taken over.
+    P.call("settings.set", {"metadataCache": True}); r = P.call("torrents.add", {"paused": False, "uri": "magnet:?xt=urn:btih:" + "ab" * 20 + "&xs=http%3A%2F%2Ftracker.test%3A8000%2Fown.torrent&xs=http%3A%2F%2Fitorrents.org%2Ftorrent%2FAB.torrent"}); time.sleep(24)
+    check("magnet: its own source is still used", "tracker.test:8000" in proxylog(), proxylog()[-300:]); check("magnet: itorrents.org is never asked", "itorrents" not in proxylog(), [l for l in proxylog().splitlines() if "itorrents" in l])
+
     # ---- a proxy name that cannot be found must not freeze anything
     a = time.time(); P.call("settings.set", {"proxyType": 1, "proxyHost": "no-such-proxy.invalid"}); slow = 0
     for _ in range(25): b = time.time(); P.call("torrents.list"); slow = max(slow, time.time() - b); time.sleep(0.2)

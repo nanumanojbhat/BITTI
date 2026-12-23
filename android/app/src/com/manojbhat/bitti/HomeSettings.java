@@ -224,8 +224,6 @@ final class HomeSettings {
 
         subBody.addView(section("Discovery"));
         subBody.addView(group(
-            switchRow("Fetch magnet info from a public cache", "When peers are slow. Sends the info hash to a third-party cache; the data is verified before use.", Prefs.metadataCache(c), new CompoundButton.OnCheckedChangeListener() {
-                public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setMetadataCache(c, on); } }),
             switchRow("Browser peers (WebTorrent)", "Trade pieces with people who download inside a web browser. Off by itself while a proxy is on.", Prefs.webrtc(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setWebrtc(c, on); } }),
             switchRow("UPnP port mapping", "Lets peers reach you on Wi-Fi. Off on mobile data.", Prefs.upnp(c), new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setUpnp(c, on); BittiService.applyAsync(c); } }),
@@ -324,7 +322,7 @@ final class HomeSettings {
 
         subBody.addView(section("BITTI's own requests"));
         subBody.addView(group(
-            switchRow("Offline mode", "BITTI itself asks nobody anything: no update check, tracker lists, public DNS or magnet cache. Torrents still work.", Prefs.offline(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setOffline(c, on); } }),
+            switchRow("Offline mode", "BITTI itself asks nobody anything: no update check, tracker lists or public DNS. Torrents still work.", Prefs.offline(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setOffline(c, on); } }),
             switchRow("Public DNS as a backup", "When your phone cannot look up a tracker, ask Cloudflare, Google or Quad9. Never used with a VPN lock or proxy.", Prefs.dnsFallback(c), new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean on) { Prefs.setDnsFallback(c, on); } })));
     }
     private View.OnClickListener proxyText(final String title, final String key, final String hint, final int type) {
@@ -494,7 +492,7 @@ final class HomeSettings {
           .append(", lowBattery ").append(Prefs.pauseLowBattery(c)).append(", schedule ").append(Prefs.scheduleEnabled(c)).append(", minFreeMb ").append(Prefs.minFreeMb(c)).append('\n');
         sb.append("Network: publicTrackers ").append(HomeAppearance.Store.engBool(c, "addPublicTrackers", true)).append(", peersPerTorrent ").append(Prefs.maxPeers(c) > 0 ? String.valueOf(Prefs.maxPeers(c)) : "default")
           .append(", peersOverall ").append(Prefs.maxPeersGlobal(c) > 0 ? String.valueOf(Prefs.maxPeersGlobal(c)) : "default")
-          .append(", metadataCache ").append(Prefs.metadataCache(c)).append(", upnp ").append(Prefs.upnp(c)).append(", natpmp ").append(Prefs.natpmp(c)).append(", connRate ").append(HomeAppearance.Store.engInt(c, "connRate", 40)).append('\n');
+          .append(", upnp ").append(Prefs.upnp(c)).append(", natpmp ").append(Prefs.natpmp(c)).append(", connRate ").append(HomeAppearance.Store.engInt(c, "connRate", 40)).append('\n');
         sb.append("Interface: theme ").append(Theme.mode()).append(", systemAccent ").append(Theme.dynamicAccent()).append(", livePromote ").append(Prefs.livePromote(c))
           .append(", chipMode ").append(Prefs.chipMode(c)).append(", lockNames ").append(Prefs.lockNames(c)).append('\n');
         boolean batt = false; try { batt = ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()); } catch (Throwable ignored) { }

@@ -359,7 +359,7 @@ bool HttpFetchRange(const std::string& url, int64_t from, int64_t len, bytes& ou
     return true;
 #endif
 }
-// plain GET (tracker lists, metadata cache)
+// plain GET (tracker lists, a magnet's own source)
 bool HttpFetch(const std::string& url, bytes& out, std::wstring& err, size_t maxBody) {
     out.clear(); return HttpGet(FromUtf8(url), out, err, 20000, L"GET", "", L"", maxBody, nullptr);
 }

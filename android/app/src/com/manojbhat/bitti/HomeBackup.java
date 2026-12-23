@@ -46,7 +46,7 @@ final class HomeBackup {
     private static final Map<String, String> SCHEMA = new HashMap<String, String>();
     private static void sc(String file, String type, String... keys) { for (int i = 0; i < keys.length; i++) SCHEMA.put(file + "|" + keys[i], type); }
     static {
-        sc("bitti", "b", "metadataCache", "wifiOnly", "dht", "encrypt", "notifyDone", "turtle", "chargingOnly", "pauseLowBattery", "vpnGuard", "vpnBind", "offline", "dnsFallback", "schedOn", "schedTurtle", "lsd", "webrtc", "upnp", "natpmp");
+        sc("bitti", "b", "wifiOnly", "dht", "encrypt", "notifyDone", "turtle", "chargingOnly", "pauseLowBattery", "vpnGuard", "vpnBind", "offline", "dnsFallback", "schedOn", "schedTurtle", "lsd", "webrtc", "upnp", "natpmp");
         sc("bitti", "i", "btPort", "dlLimit", "ulLimit", "maxActive", "turtleDl", "turtleUl", "schedStart", "schedEnd", "schedDays", "seedMinutes", "minFreeMb", "maxPeers", "maxPeersGlobal", "proxyType", "proxyPort");
         sc("bitti", "f", "seedRatioLimit");
         sc("bitti", "s", "saveDir", "proxyHost", "proxyUser");

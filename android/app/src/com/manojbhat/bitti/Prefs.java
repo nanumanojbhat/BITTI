@@ -94,7 +94,7 @@ final class Prefs {
         SharedPreferences.Editor e = p(c).edit(); if (v instanceof Integer) e.putInt(key, (Integer) v); else e.putString(key, String.valueOf(v).trim()); e.apply(); BittiService.applyAsync(c);
     }
 
-    // ---- BITTI's own requests. Offline mode: no update check, no tracker list, no public DNS, no metadata cache. Torrents are not affected.
+    // ---- BITTI's own requests. Offline mode: no update check, no tracker list, no public DNS. Torrents are not affected.
     static boolean offline(Context c) { return p(c).getBoolean("offline", false); }
     static void setOffline(Context c, boolean v) { p(c).edit().putBoolean("offline", v).apply(); BittiService.applyAsync(c); }
     static boolean dnsFallback(Context c) { return p(c).getBoolean("dnsFallback", true); }
@@ -200,9 +200,6 @@ final class Prefs {
     static void setWatchFolder(Context c, String path) { ui(c).edit().putString("watchFolder", path == null ? "" : path.trim()).apply(); }
 
     // ---- sources (SOURCES_PLAN WP1)
-    /** Fetch magnet metadata from a public cache when peers are slow (data is SHA-1 verified by the engine). Default on. */
-    static boolean metadataCache(Context c) { return p(c).getBoolean("metadataCache", true); }
-    static void setMetadataCache(Context c, boolean v) { p(c).edit().putBoolean("metadataCache", v).apply(); BittiService.applyAsync(c); }
     /** 0 = engine default (200 per torrent). */
     static int maxPeers(Context c) { return p(c).getInt("maxPeers", 0); }
     static void setMaxPeers(Context c, int v) { p(c).edit().putInt("maxPeers", Math.max(0, v)).apply(); BittiService.applyAsync(c); }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.3
+**Security**
+- The public magnet cache is gone, on Android and Windows. It asked itorrents.org, which attackers took over in 2026 to spread malware. It was on by default on Android. BITTI checked every answer against the magnet's hash, so an altered torrent would have been refused, but the site could see your IP address and the torrent's hash.
+- A magnet link that names itorrents.org as its source is no longer followed there. File lists come from peers.
+
 ## 2.1.2 (23 December 2026)
 **New**
 - Hybrid torrents join both swarms, v1 and v2. Magnet links carry both hashes, and a v2-only magnet of a hybrid torrent now becomes a normal entry.

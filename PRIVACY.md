@@ -2,7 +2,7 @@
 
 BITTI collects no telemetry, no analytics and no crash reports. It has no account, no advertising code and no server of its own. Nothing about you or your torrents is sent to the developer.
 
-A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.2, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
+A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.3, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
 
 ## BITTI's own requests
 **Offline mode** (Windows: Settings, Connection. Android: Settings, Privacy & Security) stops all of these.
@@ -12,8 +12,9 @@ A torrent program still has to talk to other computers. This is every connection
 | Update check | GitHub | Once a day, and when you press the button | Your IP address and that BITTI asked | Yes. Copies from the Microsoft Store never ask |
 | Update download | GitHub | Only when you agree to an update | Your IP address | Yes, you choose |
 | Tracker lists | GitHub (this project, ngosang, XIU2), jsDelivr as a reserve, cf.trackerslist.com, newtrackon.com | At start and every 12 hours | Your IP address. Not your torrents | Offline mode |
-| Magnet cache | itorrents.org | A magnet link still has no file list after about 15 seconds | Your IP address and **that torrent's info-hash** | Yes. Off by default on Windows, on by default on Android |
 | Public DNS (Android only) | Cloudflare, Google, Quad9 | The phone's own DNS is slow or fails | Your IP address and the name being looked up, usually a tracker | Yes. Never used with VPN lock or a proxy |
+
+A magnet link's file list comes from peers. BITTI asks no public torrent cache for it. Up to version 2.1.2 there was one, itorrents.org, on by default on Android; it was taken over by attackers in 2026 and has been removed.
 
 ## Torrent traffic
 This is how BitTorrent works. It is public: **anyone in the same swarm can see your IP address and which torrent it belongs to.** Offline mode does not stop it.
@@ -24,7 +25,7 @@ This is how BitTorrent works. It is public: **anyone in the same swarm can see y
 | Trackers | The torrent's own, the public ones BITTI adds, and any you add. They get the info-hash, your port and how much you moved | While a torrent is active. Public ones can be switched off and are never added to private torrents |
 | DHT | router.bittorrent.com, router.utorrent.com, dht.transmissionbt.com, dht.libtorrent.org, dht.aelitis.com, router.bitcomet.com, dht.anacrolix.link, router.silotis.us, router.bittorrent.cloud, router.bt.ouinet.work and four fixed addresses to get started, then other people's programs | From the moment BITTI starts, while DHT is on |
 | Browser peers (WebTorrent) | tracker.openwebtorrent.com, tracker.webtorrent.dev, and the STUN servers of Cloudflare and Google, which tell BITTI its public address | While a torrent is active and browser peers are on. Off with a proxy or a chosen VPN adapter |
-| Web seeds and linked .torrent files | Web servers named inside a torrent or magnet link | When the torrent uses them |
+| Web seeds and linked .torrent files | Web servers named inside a torrent or magnet link | When the torrent uses them. itorrents.org is never asked, even if a magnet names it |
 | Your own network | Your router (UPnP, NAT-PMP) and other devices on it (local peer discovery) | While switched on |
 
 ## Only when you ask

@@ -41,7 +41,7 @@ DHT router IPs in `kBootIps` (stale-able, last resort), router names with AAAA (
 ## New interface surface
 
 - Launch args: none. Env (test only): `BITTI_TEST_V6`, `BITTI_TEST_UTP`; existing `BITTI_TRACKERLIST` now also feeds the test-override source.
-- Settings (settings.get / set, persisted in settings.dat `x`): `metadataCache`, `extraTrackers`, `ipv6Trackers`, `dhtIpv6`, `dhtBep42`, `utpMtu4`, `utpMtu6`, `mseTimeoutMs`, `hsTimeoutMs` (get shows `handshakeTimeoutMs`), `utpSynTimeoutMs`, `webSeedPipeline`, `webSeedConns`, `webSeedRangeKiB`, `announceRate`.
+- Settings (settings.get / set, persisted in settings.dat `x`): `extraTrackers`, `ipv6Trackers`, `dhtIpv6`, `dhtBep42`, `utpMtu4`, `utpMtu6`, `mseTimeoutMs`, `hsTimeoutMs` (get shows `handshakeTimeoutMs`), `utpSynTimeoutMs`, `webSeedPipeline`, `webSeedConns`, `webSeedRangeKiB`, `announceRate`.
 - RPC: `torrents.addTrackers`, `torrents.removeTracker`, `torrents.listTrackers`, `torrents.addPeers`, `torrents.webSeeds`, `torrents.dhtScrape`, `trackers.list`, `trackers.refresh`; new keys in `torrents.list`, `torrents.trackers`, `torrents.diagnose`, `session.stats` (see RPC_API.md).
 - Stat lines: `[stat+]` and per-torrent `[stat] #id` lines in engine.log; `[dht] crc32c / BEP 42 self-test` at start; `[dht] external IPv4/IPv6 address confirmed` when an id is derived.
 - Files: `<data>/torrents/<hash>.peers` (new), `dht.dat` gained keys (backward compatible), `trackers.txt` content now includes http/https entries.

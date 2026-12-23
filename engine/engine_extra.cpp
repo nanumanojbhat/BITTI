@@ -400,7 +400,7 @@ void eng::GetTrackerListInfo(TrackerListInfo& out) {
         if (it->second.skipUntil > now) out.skipped++; else if (it->second.seenOk && it->second.fails == 0) out.healthy++;
     }
 }
-bool OfflineMode() { Lock l; return g_set.XBool("offline", false); } // BITTI's own requests (update check, tracker lists, public DNS, metadata cache); torrents are not affected
+bool OfflineMode() { Lock l; return g_set.XBool("offline", false); } // BITTI's own requests (update check, tracker lists, public DNS); torrents are not affected
 static DWORD WINAPI TrackerListThread(LPVOID) {
     std::wstring cache = g_dataDir + L"\\trackers.txt";
     std::vector<std::string> builtin = BuiltinMerged();

@@ -49,7 +49,7 @@ Some people download inside a web page (WebTorrent). Most desktop clients cannot
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.2/BITTI-Setup-2.1.2.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.3/BITTI-Setup-2.1.3.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
@@ -61,8 +61,8 @@ Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.m
 
 ## Numbers we can look in the eye
 - **111 MiB/s**, one seed to one downloader, hashed and written, with one two-core machine playing both roles. Your speed belongs to your line and your swarm.
-- **32 of 32** checks with real engines trading real files, 15 of 15 hybrid checks against libtorrent, 7 of 7 against the real WebTorrent client in a real Chromium, 41 of 41 unit checks, 19 of 19 on the exact Android engine under emulation, 12 of 12 Android checks.
-- **30 of 30** VPN and proxy checks with every packet counted. We pulled the VPN out mid-download. Packets on the normal line: 0.
+- **32 of 32** checks with real engines trading real files, 15 of 15 hybrid checks against libtorrent, 7 of 7 against the real WebTorrent client in a real Chromium, 43 of 43 unit checks, 19 of 19 on the exact Android engine under emulation, 12 of 12 Android checks.
+- **32 of 32** VPN and proxy checks with every packet counted. We pulled the VPN out mid-download. Packets on the normal line: 0.
 - Every change is installed, run and uninstalled on a **real Windows machine**, firewall rule included.
 - **3,639** trackers get a knock on the door every night. 234 answered the first time.
 - **0** ads, accounts and telemetry.
@@ -75,12 +75,12 @@ World's fastest? We will not say that, because nobody can.
 - Browser peers need WebRTC, and WebRTC would talk around a proxy, so it is off while you use one.
 - The Android VPN lock ties BITTI's connections to your VPN. It guards BITTI, not your phone: for that, use Android's own "Block connections without VPN".
 - With a VPN adapter chosen on Windows, name lookups still go through Windows itself.
-- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you, and Offline mode switches it all off. The full list of connections: [PRIVACY.md](PRIVACY.md).
+- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you. A magnet's file list comes from peers, never from a public cache. Offline mode switches it all off. The full list of connections: [PRIVACY.md](PRIVACY.md).
 
 ## Build it yourself
 ```bash
 bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.2
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.3
 bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
 bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```

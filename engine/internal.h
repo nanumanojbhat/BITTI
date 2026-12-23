@@ -195,7 +195,7 @@ struct Torrent {
     // move storage
     bool moving = false; volatile bool moveCancel = false; volatile double moveProgress = 0; HANDLE moveThread = nullptr; std::wstring moveDest;
     u64 lastLsd = 0; std::map<int, std::vector<uint8_t>> resumeParts; // partial pieces from resume data
-    bool privKnown = false, removeKilled = false; std::vector<WebSeed> webSeeds; bool metaCacheTried = false; u64 activeSince = 0, zeroSince = 0, lastStallFix = 0, lastTurnover = 0;
+    bool privKnown = false, removeKilled = false; std::vector<WebSeed> webSeeds; u64 activeSince = 0, zeroSince = 0, lastStallFix = 0, lastTurnover = 0;
     // ---- BEP 52 (v2 / merkle) state; v2 == pure-v2 torrent (hybrids use the v1 path)
     bytes hyb; /* 32-byte v2 hash of a hybrid torrent: pieces use the v1 path, peers are found and accepted in both swarms */ bool v2 = false; bytes ih2; std::vector<int> psz; std::vector<bytes> ph2; std::vector<int> pw; // per piece: real size, 32-byte expected hash, leaf width
     struct V2File { int fi = 0, first = 0, np = 0; bytes root; bool haveLayer = false; bytes layer; std::vector<uint8_t> got; std::vector<u64> reqAt; };
@@ -423,4 +423,4 @@ void ReliabilityOnComplete(Torrent* t);
 void CoreFindMore(Torrent* t, bool resetCands); void CoreKillPeer(Peer* p, bool fail); bool CoreIncomingSeen(); void CoreNetworkChanged(); // engine_core.cpp bridges (engine thread / g_cs held)
 bool NetworkUp(); // cached once per second: a default route exists
 Torrent* FindTorrent(int id);
-Torrent* FindTorrentIh(const bytes& ih); void AddPeersAlt(Torrent* t, const std::vector<Addr>& peers, int source);
+bool KnownBadSource(const std::string& url); Torrent* FindTorrentIh(const bytes& ih); void AddPeersAlt(Torrent* t, const std::vector<Addr>& peers, int source);

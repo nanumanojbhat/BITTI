@@ -368,10 +368,9 @@ static void DrawSettings(float W, float H) {
         float ex = x; for (int i = 0; i < 3; i++) { float cw = D::TextW(enc[i], 12, 600) + 30; Chip(RW(ex, y, cw, 30), enc[i], 600 + i, S.encryption == i); ex += cw + 8; } y += 46;
         Toggle(x, y, hw, L"Add public trackers", L"Auto-updated list \x2014 finds peers for old torrents", 10, S.addPublicTrackers);
         Toggle(x + hw + 24, y, hw, L"Local peer discovery", L"Fast transfers with PCs on your network", 11, S.lsd); y += 56;
-        Toggle(x, y, hw, L"Metadata cache fallback", L"Fetch magnet file lists from a public cache", 13, S.metadataCache);
-        Toggle(x + hw + 24, y, hw, L"NAT-PMP port mapping", L"For routers without UPnP", 14, S.natpmp); y += 56;
-        Toggle(x, y, hw, L"IP blocklist", L"Never connect to the ranges listed below", 12, S.ipFilter);
-        Toggle(x + hw + 24, y, hw, L"Browser peers (WebTorrent)", L"Trade with people inside web browsers", 17, S.XBool("webrtc", true)); y += 50;
+        Toggle(x, y, hw, L"NAT-PMP port mapping", L"For routers without UPnP", 14, S.natpmp);
+        Toggle(x + hw + 24, y, hw, L"Browser peers (WebTorrent)", L"Trade with people inside web browsers", 17, S.XBool("webrtc", true)); y += 56;
+        Toggle(x, y, w, L"IP blocklist", L"Never connect to the ranges listed below", 12, S.ipFilter); y += 50;
         Label(x, y, w, L"Blocklist file", eng::IpFilterCount() > 0 ? (std::to_wstring(eng::IpFilterCount()) + L" ranges loaded") : L""); y += 22;
         Field(1, RW(x, y, w - 104, 36)); Btn(RW(x + w - 96, y, 96, 36), L"Browse\x2026", 16); y += 54;
         D::Text(L"Windows Firewall", RW(x, y, w, 22), C::text, 14, 600);
@@ -852,7 +851,7 @@ void ModalClick(const Hit& h) {
             if (M.page == 0) { if (h.a == 1) S.askOnAdd = !S.askOnAdd; if (h.a == 2) S.startPaused = !S.startPaused; if (h.a == 3) S.notify = !S.notify; if (h.a == 4) S.trayOnClose = !S.trayOnClose; if (h.a == 5) S.preventSleep = !S.preventSleep; if (h.a == 6) S.motw = !S.motw; }
             if (M.page == 1 && h.a == 7) S.schedEnabled = !S.schedEnabled;
             if (M.page == 2) { if (h.a == 1) S.upnp = !S.upnp; if (h.a == 2) S.dht = !S.dht; if (h.a == 3) S.pex = !S.pex; if (h.a == 4) S.utp = !S.utp; if (h.a == 5) S.XSet("offline", S.XBool("offline", false) ? 0 : 1); }
-            if (M.page == 4) { if (h.a == 10) S.addPublicTrackers = !S.addPublicTrackers; if (h.a == 11) S.lsd = !S.lsd; if (h.a == 12) S.ipFilter = !S.ipFilter; if (h.a == 13) S.metadataCache = !S.metadataCache; if (h.a == 14) S.natpmp = !S.natpmp; if (h.a == 17) S.XSet("webrtc", S.XBool("webrtc", true) ? 0 : 1); }
+            if (M.page == 4) { if (h.a == 10) S.addPublicTrackers = !S.addPublicTrackers; if (h.a == 11) S.lsd = !S.lsd; if (h.a == 12) S.ipFilter = !S.ipFilter; if (h.a == 14) S.natpmp = !S.natpmp; if (h.a == 17) S.XSet("webrtc", S.XBool("webrtc", true) ? 0 : 1); }
             if (M.page == 5 && h.a == 20) S.dataLimitCountUp = !S.dataLimitCountUp;
         } else if (M.kind == M_RSS_RULES) { if (h.a == 1 && M.ruleSel >= 0 && M.ruleSel < (int)M.rules.size()) M.rules[M.ruleSel].enabled = !M.rules[M.ruleSel].enabled; }
         else M.tog[h.a] = !M.tog[h.a];

@@ -517,7 +517,6 @@ public class BittiService extends Service {
         // (onNetworkEvent -> applyAsync). The engine ignores keys it does not know, so the newer ones are safe to send on an older engine.
         boolean mobile = onMobileOnly(c);
         s.put("webrtc", Prefs.webrtc(c)); s.put("lsd", Prefs.lsd(c)).put("upnp", Prefs.upnp(c) && !mobile).put("natpmp", Prefs.natpmp(c) && !mobile);
-        s.put("metadataCache", Prefs.metadataCache(c));                         // UNVERIFIED: the engine key is added by the engine package
         s.put("bindAdapter", vpnSpec(c)).put("killSwitch", true).put("offline", Prefs.offline(c)).put("dnsFallback", Prefs.dnsFallback(c));
         s.put("proxyType", Prefs.proxyType(c)).put("proxyHost", Prefs.proxyHost(c)).put("proxyPort", Prefs.proxyPort(c)).put("proxyUser", Prefs.proxyUser(c)).put("proxyPass", Prefs.proxyPass(c))
          .put("proxyPeers", true).put("proxyTrackers", true).put("proxyStrict", true);
