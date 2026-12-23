@@ -1,0 +1,15 @@
+build/
+*.o
+*.res
+*.exe
+*.apk
+*.jks
+*.keystore
+*.orig
+__pycache__/
+dist/
+*.p12
+*.key
+*.pass
+*.idsig
+update.json

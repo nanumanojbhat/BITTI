@@ -1,0 +1,18 @@
+BITTI is free to use for anyone, for any purpose.
+
+Copyright (c) 2026 Manoj Bhat
+
+You may use, copy, change and share BITTI under ANY ONE of the licences below.
+Pick the one that suits you. You do not need to ask, and you do not need to tell anyone which one you picked.
+
+  SPDX: MIT OR Apache-2.0 OR BSD-3-Clause OR MPL-2.0 OR GPL-3.0-or-later OR LGPL-3.0-or-later OR AGPL-3.0-or-later OR Unlicense OR 0BSD OR CC0-1.0
+
+The full text of each is in the LICENSES folder:
+  MIT, Apache-2.0, BSD-3-Clause, MPL-2.0, GPL-3.0-or-later, LGPL-3.0-or-later,
+  AGPL-3.0-or-later, Unlicense, 0BSD, CC0-1.0
+
+This choice covers the code written for BITTI (engine, Windows app, Android app,
+installer, scripts, docs, web page). Parts written by others keep their own licences:
+see THIRD-PARTY.md.
+
+BITTI comes with no warranty of any kind.

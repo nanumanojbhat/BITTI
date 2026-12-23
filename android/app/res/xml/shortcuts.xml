@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add"
+        android:enabled="true"
+        android:icon="@drawable/svc_sc_add"
+        android:shortcutShortLabel="@string/svc_sc_add_short"
+        android:shortcutLongLabel="@string/svc_sc_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.manojbhat.bitti"
+            android:targetClass="com.manojbhat.bitti.MainActivity">
+            <extra android:name="com.manojbhat.bitti.OPEN" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/svc_sc_search"
+        android:shortcutShortLabel="@string/svc_sc_search_short"
+        android:shortcutLongLabel="@string/svc_sc_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.manojbhat.bitti"
+            android:targetClass="com.manojbhat.bitti.MainActivity">
+            <extra android:name="com.manojbhat.bitti.OPEN" android:value="search" />
+        </intent>
+    </shortcut>
+</shortcuts>

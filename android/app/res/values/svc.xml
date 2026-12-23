@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="svc_sc_add_short">Add torrent</string>
+    <string name="svc_sc_add_long">Add a torrent or magnet link</string>
+    <string name="svc_sc_search_short">Search</string>
+    <string name="svc_sc_search_long">Search for torrents</string>
+    <string name="svc_tile_label">BITTI</string>
+    <string name="svc_widget_label">BITTI</string>
+    <string name="svc_widget_desc">Speeds, pause all and your active downloads</string>
+    <style name="SvcNoDisplay" parent="@android:style/Theme.NoDisplay">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
