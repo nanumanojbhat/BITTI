@@ -29,7 +29,9 @@ export PW="$(cat "$KEYS/release.pass")"
 "$BT/apksigner" verify --verbose --print-certs "$D/BITTI-$VERSION.apk" | head -12
 cp "$R/chrome-extension.zip" "$D/" 2>/dev/null || (cd "$R" && zip -qr "$D/chrome-extension.zip" chrome-extension)
 # checksums + signatures
-(cd "$D" && sha256sum BITTI-$VERSION.exe BITTI-Setup-$VERSION.exe BITTI-$VERSION.apk chrome-extension.zip > SHA256SUMS.txt)
+cp "$R/keys/bitti-release-gpg.asc" "$R/keys/bitti-codesign.crt" "$D/"
+(cd "$D" && python3 "$R/tools/make_update_manifest.py" "$VERSION" "https://github.com/nanumanojbhat/BITTI/releases/download/v$VERSION" "BITTI-Setup-$VERSION.exe" "BITTI-$VERSION.apk" "${NOTES:-}" >/dev/null)
+(cd "$D" && sha256sum BITTI-$VERSION.exe BITTI-Setup-$VERSION.exe BITTI-$VERSION.apk chrome-extension.zip update.json > SHA256SUMS.txt)
 ssh-keygen -Y sign -f "$KEYS/bitti-release-ed25519" -n file "$D/SHA256SUMS.txt" >/dev/null && echo "ssh signature written"
 for f in BITTI-$VERSION.apk BITTI-Setup-$VERSION.exe BITTI-$VERSION.exe; do ssh-keygen -Y sign -f "$KEYS/bitti-release-ed25519" -n file "$D/$f" >/dev/null; done
 if gpg --list-secret-keys "BITTI release" >/dev/null 2>&1; then gpg --batch --yes --armor --detach-sign -u "BITTI release" "$D/SHA256SUMS.txt" && echo "gpg signature written"; fi
