@@ -23,17 +23,19 @@ def scan(path):
     blob = open(path, "rb").read(); h = hashlib.sha256(blob).hexdigest(); name = os.path.basename(path)
     if len(blob) > 32 << 20: sys.exit(name + " is larger than the free API takes")
     job = call("files/%s/analyse" % h, b"")["data"]["id"] if call("files/" + h) else send(name, blob)
-    for _ in range(60):
-        if call("analyses/" + job)["data"]["attributes"]["status"] == "completed": break
-    else: sys.exit(name + ": no result in time")
-    r = call("files/" + h)["data"]["attributes"]["last_analysis_results"]
+    done = False
+    for _ in range(90):  # a fresh upload can queue for a while on the free tier; call() already waits 16 s between tries (~24 min)
+        if call("analyses/" + job)["data"]["attributes"]["status"] == "completed": done = True; break
+    rep = call("files/" + h)
+    if not (done or rep): return {"name": name, "sha256": h, "flagged": 0, "engines": 0, "by": {}, "timeout": True, "link": "https://www.virustotal.com/gui/file/" + h}
+    r = rep["data"]["attributes"]["last_analysis_results"]
     seen = {k: v for k, v in r.items() if v["category"] in ("malicious", "suspicious", "undetected", "harmless")}; bad = {k: str(v.get("result") or v["category"])[:80] for k, v in seen.items() if v["category"] in ("malicious", "suspicious")}
     return {"name": name, "sha256": h, "flagged": len(bad), "engines": len(seen), "by": bad, "link": "https://www.virustotal.com/gui/file/" + h}
 def write(out, version, files):
     os.makedirs(out, exist_ok=True); json.dump({"version": version, "date": time.strftime("%Y-%m-%d", time.gmtime()), "files": files}, open(out + "/scan.json", "w"), indent=1)
     bad = max(f["flagged"] for f in files); json.dump({"schemaVersion": 1, "label": "virustotal", "message": " · ".join("%d/%d" % (f["flagged"], f["engines"]) for f in files), "color": "4ade80" if not bad else "ffb547" if bad < 4 else "red"}, open(out + "/badge.json", "w"), ensure_ascii=False)
-def blocked(files): # what must not go out: Defender is on nearly every Windows PC, and a crowd of three is no accident
-    return [f["name"] for f in files if "Microsoft" in f["by"] or f["flagged"] >= 3]
+def blocked(files): # what must not go out: Defender is on nearly every Windows PC, a crowd of three, or no clear answer
+    return [f["name"] + (" (no result)" if f.get("timeout") else "") for f in files if f.get("timeout") or "Microsoft" in f["by"] or f["flagged"] >= 3]
 if __name__ == "__main__":
     gate = "--gate" in sys.argv; a = [x for x in sys.argv[1:] if x != "--gate"]; files = [scan(f) for f in a[2:]]; write(a[1], a[0], files)
     for f in files: print("::notice title=%s::%d of %d flag it. %s" % (f["name"], f["flagged"], f["engines"], ", ".join("%s: %s" % x for x in f["by"].items())), flush=True)
