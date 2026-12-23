@@ -19,4 +19,4 @@ jobs:
           make -C /tmp/mbed -j4 lib
       - run: MBED_DIR=/tmp/mbed bash tests/engine/build_native.sh
       - run: build/linux/unit
-      - run: python3 tests/engine/test_swarm.py build/linux/bittid
+      - run: sudo python3 tests/engine/test_swarm.py build/linux/bittid   # root: one test plugs in a pretend drive under /mnt
