@@ -68,5 +68,6 @@ int main(int argc, char** argv) {
         if (r > 0 && (pf.revents & POLLIN)) { char b[256]; ssize_t k = read(0, b, sizeof b); if (k == 0) break; }
         std::wstring a, b; while (eng::PopEvent(a, b)) { printf("EVENT\t%ls\t%ls\n", a.c_str(), b.c_str()); fflush(stdout); }
     }
-    eng::Stop(); printf("BYE\n"); fflush(stdout); return 0;
+    eng::Stop(); printf("BYE\n"); fflush(stdout);
+    _exit(0); // everything is saved; lookups and announces may still be running and must not see the global tables being torn down
 }

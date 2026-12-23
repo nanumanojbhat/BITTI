@@ -1786,5 +1786,5 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
     if (g_taskbar) g_taskbar->Release();
     OleUninitialize();
     CloseHandle(mtx);
-    return 0;
+    ExitProcess(0); // everything is saved; helper threads may still be running and must not see the global tables being torn down
 }

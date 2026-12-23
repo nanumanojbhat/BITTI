@@ -65,6 +65,7 @@ jobs:
       - run: build/linux/unit
       - run: sudo --preserve-env=ASAN_OPTIONS,UBSAN_OPTIONS python3 tests/engine/test_swarm.py build/linux/bittid
       - run: python3 tests/engine/test_daemon.py build/linux/bittid
+      - run: python3 tests/engine/test_restart.py build/linux/bittid 60
       - name: Anything the sanitizers saw
         if: always()
         run: if [ -n "$(ls -A /tmp/san)" ]; then sudo cat /tmp/san/*; exit 1; fi

@@ -1,5 +1,8 @@
 # Changelog
 
+## Next
+- Quitting no longer races with lookups that are still running. It could end in a crash after everything was already saved. Found by the new memory checks.
+
 ## 2.1.3 (23 December 2026)
 **Security**
 - The public magnet cache is gone, on Android and Windows. It asked itorrents.org, which attackers took over in 2026 to spread malware. It was on by default on Android. BITTI checked every answer against the magnet's hash, so an altered torrent would have been refused, but the site could see your IP address and the torrent's hash.
