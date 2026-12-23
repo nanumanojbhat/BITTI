@@ -12,6 +12,7 @@ R="$(cd "$(dirname "$0")/.." && pwd)"; KEYS=${KEYS:?set KEYS}; VERSION=${VERSION
 D=$R/dist; rm -rf "$D"; mkdir -p "$D"
 TS=${TIMESTAMP_URL:-http://timestamp.digicert.com}
 winsign() { # in out
+  rm -f "$2"
   if osslsigncode sign -certs "$KEYS/bitti-codesign.crt" -key "$KEYS/bitti-codesign.key" -h sha256 -n "BITTI" -i "https://github.com/nanumanojbhat/BITTI" -ts "$TS" -in "$1" -out "$2" 2>/dev/null; then echo "signed (timestamped) $2"
   else osslsigncode sign -certs "$KEYS/bitti-codesign.crt" -key "$KEYS/bitti-codesign.key" -h sha256 -n "BITTI" -i "https://github.com/nanumanojbhat/BITTI" -in "$1" -out "$2" >/dev/null && echo "signed (no timestamp server reachable) $2"; fi
 }
