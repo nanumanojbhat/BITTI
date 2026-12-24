@@ -47,7 +47,7 @@ def world(root):  # runs in the "world" namespace: SOCKS5 + HTTP CONNECT proxies
                     vcr = self.n(3); cmd = vcr[1]; at = self.n(1)[0]; host = socket.inet_ntoa(self.n(4)) if at == 1 else self.n(self.n(1)[0]).decode() if at == 3 else socket.inet_ntop(socket.AF_INET6, self.n(16)); port = struct.unpack(">H", self.n(2))[0]
                     if cmd == 3 and os.path.exists(root + "/no-udp"): s.sendall(b"\x05\x07\x00\x01" + bytes(6)); return  # command not supported
                     if cmd == 3:  # UDP ASSOCIATE: bind a relay socket, then forward wrapped datagrams both ways until the control connection closes
-                        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); udp.bind(("0.0.0.0", 0)); myip = s.getsockname()[0]; plog.write("udp %s associate %d\n" % (user, udp.getsockname()[1]))
+                        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); myip = s.getsockname()[0]; udp.bind((myip, 0)); plog.write("udp %s associate %d\n" % (user, udp.getsockname()[1]))
                         s.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(myip) + struct.pack(">H", udp.getsockname()[1]))
                         cli = [None]
                         def relay():
