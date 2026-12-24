@@ -50,7 +50,7 @@ Some people download inside a web page (WebTorrent). Most desktop clients cannot
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.7/BITTI-Setup-2.1.7.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```

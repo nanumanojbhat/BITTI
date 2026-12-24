@@ -8,21 +8,21 @@ BITTI ships for **Windows 10/11 (64-bit)** and **Android 8.0+ (arm64)**. There i
 
 ## 1. Windows: full installation (installable and updatable, not portable)
 
-`BITTI-Setup-2.1.7.exe` installs per user (no administrator rights), adds Start-menu and optional desktop shortcuts, registers magnet/.torrent handling, registers in *Apps & features*, and updates in place when you run a newer Setup.
+`BITTI-Setup-2.1.5.exe` installs per user (no administrator rights), adds Start-menu and optional desktop shortcuts, registers magnet/.torrent handling, registers in *Apps & features*, and updates in place when you run a newer Setup.
 
 ### 1.1 Requirements
 - Windows 10 or 11, 64-bit. About 10 MB free on the system drive.
 - Internet access. Open a TCP/UDP port only if you want better incoming connectivity (section 1.5).
 
 ### 1.2 Step by step (graphical)
-1. Download `BITTI-Setup-2.1.7.exe` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.7/BITTI-Setup-2.1.7.exe.
+1. Download `BITTI-Setup-2.1.5.exe` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-Setup-2.1.5.exe.
 2. Open PowerShell and verify it:
    ```powershell
    cd $env:USERPROFILE\Downloads
-   Get-FileHash .\BITTI-Setup-2.1.7.exe -Algorithm SHA256
+   Get-FileHash .\BITTI-Setup-2.1.5.exe -Algorithm SHA256
    ```
    The hash must equal the one on the release page (`SHA256SUMS.txt`). If not, delete the file.
-3. Double-click `BITTI-Setup-2.1.7.exe`. If SmartScreen says "Windows protected your PC", the publisher is not known to Microsoft: choose *More info* then *Run anyway* only after the hash matched.
+3. Double-click `BITTI-Setup-2.1.5.exe`. If SmartScreen says "Windows protected your PC", the publisher is not known to Microsoft: choose *More info* then *Run anyway* only after the hash matched.
 4. Pick the options (desktop shortcut, start with Windows, make BITTI the default for magnet/.torrent, firewall rule) and press Install.
 5. Start BITTI from the Start menu. Downloads go to `%USERPROFILE%\Downloads`.
 
@@ -32,17 +32,17 @@ BITTI ships for **Windows 10/11 (64-bit)** and **Android 8.0+ (arm64)**. There i
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 # download the script and installer
-$base = 'https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.7'
-Invoke-WebRequest "$base/BITTI-Setup-2.1.7.exe" -OutFile "$env:TEMP\BITTI-Setup-2.1.7.exe"
+$base = 'https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5'
+Invoke-WebRequest "$base/BITTI-Setup-2.1.5.exe" -OutFile "$env:TEMP\BITTI-Setup-2.1.5.exe"
 Invoke-WebRequest "$base/SHA256SUMS.txt"  -OutFile "$env:TEMP\SHA256SUMS.txt"
-$want = ((Select-String -Path "$env:TEMP\SHA256SUMS.txt" -Pattern 'BITTI-Setup-2.1.7.exe').Line -split '\s+')[0]
+$want = ((Select-String -Path "$env:TEMP\SHA256SUMS.txt" -Pattern 'BITTI-Setup-2.1.5.exe').Line -split '\s+')[0]
 
 # install (checks the hash, silent, per-user)
-.\packaging\windows\install.ps1 -SetupPath "$env:TEMP\BITTI-Setup-2.1.7.exe" -Sha256 $want -Launch
+.\packaging\windows\install.ps1 -SetupPath "$env:TEMP\BITTI-Setup-2.1.5.exe" -Sha256 $want -Launch
 ```
 Switches of `install.ps1`: `-Firewall` (adds the inbound rule, one UAC prompt), `-NoDesktop`, `-NoAutostart`, `-NoAssoc`, `-Launch`.
 
-Raw installer flags (same thing without the script): `BITTI-Setup-2.1.7.exe /S [/firewall] [/nodesktop] [/noautostart] [/noassoc] [/launch]`.
+Raw installer flags (same thing without the script): `BITTI-Setup-2.1.5.exe /S [/firewall] [/nodesktop] [/noautostart] [/noassoc] [/launch]`.
 
 ### 1.4 Update
 BITTI looks for a new version once a day and shows *Update now*. It checks the SHA-256 before it installs, and settings and torrents stay. You can also press *Check for updates* in the About window, or turn the daily look off there.
@@ -92,7 +92,7 @@ Settings > Apps > BITTI > Uninstall, or:
 Needs Android 8.0 (API 26) or newer on an **arm64** phone. 
 
 ### 2.1 On the phone only
-1. Download `BITTI-2.1.7.apk` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.7/BITTI-2.1.7.apk in the phone browser.
+1. Download `BITTI-2.1.5.apk` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-2.1.5.apk in the phone browser.
 2. Check the hash (optional, from a file manager with checksum support, or via section 2.2).
 3. Open the downloaded file. Android asks to allow installs from this source: *Settings > Install unknown apps >* pick the browser or file manager *> Allow from this source*. Go back and press Install.
 4. If Play Protect warns about an unknown developer, choose *More details > Install anyway* (the build is signed with the project key, not a Play Store key).
@@ -109,8 +109,8 @@ Needs Android 8.0 (API 26) or newer on an **arm64** phone.
    ```
 3. Verify and install:
    ```powershell
-   (Get-FileHash .\BITTI-2.1.7.apk -Algorithm SHA256).Hash
-   & $adb install -r .\BITTI-2.1.7.apk          # -r keeps data when updating
+   (Get-FileHash .\BITTI-2.1.5.apk -Algorithm SHA256).Hash
+   & $adb install -r .\BITTI-2.1.5.apk          # -r keeps data when updating
    & $adb shell am start -n com.manojbhat.bitti/.MainActivity
    ```
 4. Wireless variant (Android 11+): *Developer options > Wireless debugging > Pair device with pairing code*, then `& $adb pair <ip:port>` and `& $adb connect <ip:port>`.
