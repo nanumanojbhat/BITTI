@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-3-Clause OR MPL-2.0 OR GPL-3.0-or-later OR LGPL-3.0-or-later OR AGPL-3.0-or-later OR Unlicense OR 0BSD OR CC0-1.0
 # SPDX-FileCopyrightText: 2026 Manoj Bhat
-"""One version number everywhere. bump_version.py --check: every file agrees with engine/brand.h. bump_version.py 2.1.4: write the new number into all of them."""
+"""Two version numbers: the code (engine/brand.h) and the newest PUBLISHED release, which every download link and install command must name.
+bump_version.py --check: all files agree. bump_version.py 2.1.4: new number for the code. bump_version.py --published 2.1.4: run it after that release is public."""
 import os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 V = r"(\d+\.\d+\.\d+)"
@@ -13,15 +14,23 @@ RULES = [
     ("windows/app.rc", r'VALUE "(?:File|Product)Version",\s+"' + V, str, 2), ("windows/app.rc", r"(?:FILE|PRODUCT)VERSION\s+(\d+,\d+,\d+)", lambda v: v.replace(".", ","), 2),
     ("android/app/AndroidManifest.xml", r'versionName="' + V, str, 1), ("android/app/AndroidManifest.xml", r'versionCode="(\d+)"', code, 1),
     ("android/app/build.sh", r"--version-name " + V, str, 1), ("android/app/build.sh", r"--version-code (\d+)", code, 1),
-    ("PRIVACY.md", r"in version " + V, str, 1), ("README.md", r'BITTI\.exe" ' + V, str, 1), ("docs/SIGNING.md", r"VERSION=" + V, str, 1), ("docs/index.html", r"Version " + V, str, 1),
-] + [(f, r"BITTI-(?:Setup-)?" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] \
+    ("PRIVACY.md", r"in version " + V, str, 1), ("README.md", r'BITTI\.exe" ' + V, str, 1), ("docs/SIGNING.md", r"VERSION=" + V, str, 1),
+]
+# what people can download today; the first rule says which version that is
+PUBLISHED = [("docs/index.html", r"Version " + V, str, 1)] + [(f, r"BITTI-(?:Setup-)?" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] \
   + [(f, r"releases/download/v" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md")]
 def main():
-    if len(sys.argv) != 2 or not (sys.argv[1] == "--check" or re.fullmatch(V, sys.argv[1])): sys.exit(__doc__)
-    check = sys.argv[1] == "--check"; want = re.search(RULES[0][1], open(RULES[0][0], encoding="utf-8").read()).group(1) if check else sys.argv[1]
+    a = sys.argv[1:]; pub = a[:1] == ["--published"]
+    if a == ["--check"]: bad = run(RULES, None) + run(PUBLISHED, None)
+    elif len(a) == 1 + pub and re.fullmatch(V, a[-1]): bad = run(PUBLISHED if pub else RULES, a[-1])
+    else: sys.exit(__doc__)
+    now = lambda r: re.search(r[0][1], open(r[0][0], encoding="utf-8").read()).group(1)
+    print("\n".join(bad) if bad else "code %s, published %s" % (now(RULES), now(PUBLISHED))); sys.exit(1 if bad else 0)
+def run(rules, new):
+    check = new is None; want = re.search(rules[0][1], open(rules[0][0], encoding="utf-8").read()).group(1) if check else new
     if any(int(x) > 9 for x in want.split(".")[1:]): sys.exit("minor and patch must stay below 10: the Android version code and the peer id have one digit for each")
     bad = []
-    for path, pat, to, least in RULES:
+    for path, pat, to, least in rules:
         s = open(path, encoding="utf-8", newline="").read(); hits = list(re.finditer(pat, s))
         if len(hits) < least: bad.append("%s: found %d of %d places for %s" % (path, len(hits), least, pat))
         if check: bad += ["%s: %s, expected %s" % (path, h.group(0), to(want)) for h in hits if h.group(1) != to(want)]
@@ -29,5 +38,5 @@ def main():
             for h in reversed(hits): s = s[:h.start(1)] + to(want) + s[h.end(1):]
             open(path, "w", encoding="utf-8", newline="").write(s)
     if not re.search(r"^## " + re.escape(want) + r"\b", open("CHANGELOG.md", encoding="utf-8").read(), re.M): bad.append("CHANGELOG.md: no section for " + want)
-    print("\n".join(bad) if bad else "version %s everywhere" % want); sys.exit(1 if bad else 0)
+    return bad
 main()
