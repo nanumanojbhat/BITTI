@@ -42,6 +42,12 @@ static bool BeingRemoved(const bytes& ih) { for (auto t : g_torrents) if (t->rem
 void PostAnnounceResult(const AnnounceResult& r) { EnterCriticalSection(&g_rcs); g_results.push_back(r); LeaveCriticalSection(&g_rcs); }
 static inline bool UtpSockFor(const Addr& a) { return (a.is6 ? g_udp6 : g_udp) != INVALID_SOCKET; }
 bool SendDgram(const char* d, int n, const Addr& to) {
+    sockaddr_storage relay; int rlen;
+    if (NetProxyUdpReady(relay, rlen)) { // tunnel through the SOCKS5 relay: wrap, then send to the relay endpoint (reached over the v4 UDP socket)
+        bytes w; NetProxyUdpWrap(to, d, n, w);
+        SOCKET s = relay.ss_family == AF_INET6 ? g_udp6 : g_udp; if (s == INVALID_SOCKET) s = g_udp; if (s == INVALID_SOCKET) return false;
+        return sendto(s, w.data(), (int)w.size(), 0, (sockaddr*)&relay, rlen) >= 0;
+    }
     if (to.is6) { if (g_udp6 == INVALID_SOCKET) return false; sockaddr_in6 s6 = to.sa6(); return sendto(g_udp6, d, n, 0, (sockaddr*)&s6, sizeof s6) >= 0; }
     if (g_udp == INVALID_SOCKET) return false; sockaddr_in sa = to.sa(); return sendto(g_udp, d, n, 0, (sockaddr*)&sa, sizeof sa) >= 0;
 }
@@ -1818,7 +1824,7 @@ static void Tick(double secs) {
         if (!g_loop.winStart) g_loop.winStart = now;
         if (now - g_loop.winStart >= 10000) { g_loop.pubAvg = g_loop.n ? g_loop.sumMs / g_loop.n : 0; g_loop.pubMax = g_loop.maxMs; g_loop.sumMs = g_loop.maxMs = 0; g_loop.n = 0; g_loop.winStart = now; }
     }
-    if (NetPoll()) NetReroute();
+    NetProxyUdpTick(); if (NetPoll()) NetReroute();
     ApplyQueue();
     bool ipCheck = g_ipFilterSeen != g_ipFilterGen; g_ipFilterSeen = g_ipFilterGen;
     int lsdBudget = 4;
@@ -2031,6 +2037,16 @@ static void WatchFolder() {
     }
 }
 
+// under a SOCKS5 UDP association every datagram arrives from the relay, wrapped: strip the header and recover the real sender
+static inline int UnwrapRelay(char* buf, int n, Addr& from) {
+    if (n <= 0) return n;
+    sockaddr_storage relay; int rlen; if (!NetProxyUdpReady(relay, rlen)) return n;
+    bool fromRelay = false;
+    if (relay.ss_family == AF_INET && !from.is6) { sockaddr_in* r = (sockaddr_in*)&relay; fromRelay = from.ip == ntohl(r->sin_addr.s_addr) && from.port == ntohs(r->sin_port); }
+    else if (relay.ss_family == AF_INET6 && from.is6) { sockaddr_in6* r = (sockaddr_in6*)&relay; fromRelay = memcmp(from.ip6, &r->sin6_addr, 16) == 0 && from.port == ntohs(r->sin6_port); }
+    if (!fromRelay) return n;
+    int p = NetProxyUdpParse(buf, n, from); return p < 0 ? 0 : p; // malformed/fragmented -> drop
+}
 // one datagram + sender (+ kernel arrival timestamp on Linux/Android: ageUs = how long it sat in the socket buffer before we read it)
 static int RecvDgram(SOCKET us, char* buf, int cap, Addr& from, uint32_t& ageUs) {
     ageUs = 0;
@@ -2043,10 +2059,10 @@ static int RecvDgram(SOCKET us, char* buf, int cap, Addr& from, uint32_t& ageUs)
         timespec ts, nw; memcpy(&ts, CMSG_DATA(c), sizeof ts); clock_gettime(CLOCK_REALTIME, &nw);
         int64_t d = ((int64_t)nw.tv_sec - (int64_t)ts.tv_sec) * 1000000 + ((int64_t)nw.tv_nsec - (int64_t)ts.tv_nsec) / 1000; if (d > 0 && d < 5000000) ageUs = (uint32_t)d;
     }
-    return n;
+    return UnwrapRelay(buf, n, from);
 #else
     sockaddr_storage ss; socklen_t fl = sizeof ss; int n = recvfrom(us, buf, cap, 0, (sockaddr*)&ss, &fl); if (n <= 0) return n;
-    from = ss.ss_family == AF_INET6 ? Addr::From6(*(sockaddr_in6*)&ss) : Addr::From(*(sockaddr_in*)&ss); return n;
+    from = ss.ss_family == AF_INET6 ? Addr::From6(*(sockaddr_in6*)&ss) : Addr::From(*(sockaddr_in*)&ss); return UnwrapRelay(buf, n, from);
 #endif
 }
 static void TuneUdpSocket(SOCKET u) {

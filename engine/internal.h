@@ -405,6 +405,8 @@ bool NetApply(const Settings& s); bool NetPoll();
 bool NetBlocked(); void NetHold(bool on); bool OfflineMode(); std::wstring NetStatusText(); bool NetProxyActive(); bool NetProxyPeers(); bool NetProxyTrackers(); bool NetUdpAllowed(); bool NetIncomingAllowed(); bool NetBound(); bool NetOwnHttpNeeded();
 bool NetBindLocal(SOCKET s, bool v6); void NetListenAddr4(sockaddr_in& sa); bool NetListenAddr6(sockaddr_in6& sa); bool NetBoundHas6();
 bool NetProxyEndpoint(sockaddr_storage& sa, int& len, bool& is6);
+void NetProxyUdpTick(); bool NetProxyUdpReady(sockaddr_storage& relay, int& len); void NetProxyUdpWrap(const Addr& dst, const char* d, int n, bytes& out); int NetProxyUdpParse(char* buf, int n, Addr& from); // SOCKS5 UDP ASSOCIATE
+bool NetDohFallbackOn(); // DoH-by-IP fallback permitted
 void ProxyBegin(Peer* p); int ProxyFeed(Peer* p, const char* d, int n); int ProxyFeedRest(Peer* p);
 SOCKET NetConnectHost(const std::string& host, int port, int timeoutMs, std::wstring& err, bool viaProxy);
 bool NetHttpGet(const std::string& url, bytes& body, std::wstring& err, int timeoutMs, const std::string& method, const std::string& post, const std::string& hdrs, size_t maxBody, int* status);
