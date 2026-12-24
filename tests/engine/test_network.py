@@ -185,7 +185,7 @@ try:
 
     # ---- the DHT through SOCKS5 UDP ASSOCIATE, in strict mode
     dht = lambda: P.call("session.stats")["dht"]
-    def listening(): return [l for l in sh("ss -Hltnup").splitlines() if "bittid" in l and "127.0.0.1:" not in l and not l.startswith("udp")]
+    def listening(): return [l for l in sh("ss -Hltnup").splitlines() if "bittid" in l and l.split()[4].rsplit(":", 1)[0] not in ("127.0.0.1", "[::1]") and not l.startswith("udp")]  # loopback = the control port of the app itself
     a, n = fresh(1, proxyUser="boss", proxyPass="s3cret", dht=True, utp=True); r0 = dht()["responses"]
     check("DHT over SOCKS5: queries reach the router through the proxy", wait(lambda: "udp boss:s3cret 67.215.246.10:6881" in proxylog(), 25), proxylog()[-300:])
     check("DHT over SOCKS5: the answers come back", wait(lambda: dht()["responses"] > r0, 25), dht())
