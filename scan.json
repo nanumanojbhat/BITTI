@@ -1,0 +1,24 @@
+{
+ "version": "2.1.8",
+ "date": "2026-12-24",
+ "files": [
+  {
+   "name": "BITTI-Setup-2.1.5.exe",
+   "sha256": "10f753ab89ae647463fffefa7de88b1d56cea67fbb27d286c3266bb8235da350",
+   "flagged": 1,
+   "engines": 70,
+   "by": {
+    "Bkav": "W32.Malware.7FF49919"
+   },
+   "link": "https://www.virustotal.com/gui/file/10f753ab89ae647463fffefa7de88b1d56cea67fbb27d286c3266bb8235da350"
+  },
+  {
+   "name": "BITTI-2.1.8.apk",
+   "sha256": "c2b7589cde6ccc03b576cafdd51c085f55a0a7cdb5c4ae5137210209e677bb5b",
+   "flagged": 0,
+   "engines": 68,
+   "by": {},
+   "link": "https://www.virustotal.com/gui/file/c2b7589cde6ccc03b576cafdd51c085f55a0a7cdb5c4ae5137210209e677bb5b"
+  }
+ ]
+}
