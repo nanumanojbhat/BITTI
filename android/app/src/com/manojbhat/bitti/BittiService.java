@@ -1094,9 +1094,8 @@ public class BittiService extends Service {
     }
     /** The torrent's own folder if it has one, else the save folder. */
     static String folderOf(JSONObject t) {
-        String sp = t.optString("savePath", ""), nm = t.optString("name", "");
-        try { if (sp.length() > 0 && nm.length() > 0 && nm.indexOf('/') < 0 && !nm.equals("..")) { File f = new File(sp, nm); if (f.isDirectory()) return f.getPath(); } } catch (Throwable ignored) { }
-        return sp;
+        String sp = t.optString("savePath", ""); String c = DetailsActivity.childDir(sp, t.optString("name", ""));
+        return c != null ? c : sp;
     }
 
     /** Everything one foreground notification shows. */

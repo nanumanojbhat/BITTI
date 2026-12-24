@@ -181,6 +181,17 @@ public class DetailsActivity extends Activity implements DetHost {
         } });
     }
     /** Path below the shared storage root ("Download/x"), "" for the root itself, or null when the path is elsewhere. */
+    /** The torrent's own subfolder, returned only when it is genuinely a direct child of the save folder; otherwise null. Canonicalising resolves any "..", links or odd name, and the prefix check confines the result. */
+    static String childDir(String sp, String nm) {
+        if (sp == null || sp.length() == 0 || nm == null || nm.length() == 0) return null;
+        try {
+            File base = new File(sp).getCanonicalFile();
+            File f = new File(base, nm).getCanonicalFile();
+            String bp = base.getPath(), fp = f.getCanonicalPath();
+            if (f.isDirectory() && fp.startsWith(bp + File.separator) && f.getParentFile() != null && f.getParentFile().equals(base)) return fp;
+        } catch (Throwable ignored) { }
+        return null;
+    }
     static String storageRel(String target) {
         String[] roots = {"/storage/emulated/0", "/sdcard", "/storage/self/primary"};
         for (String r : roots) {
@@ -193,9 +204,8 @@ public class DetailsActivity extends Activity implements DetHost {
         JSONObject t = snap; if (t == null) return;
         String sp = t.optString("savePath", ""), nm = t.optString("name", "");
         if (sp.length() == 0) { snack("Save folder unknown", true); return; }
-        String target = sp;
-        try { if (nm.length() > 0 && nm.indexOf('/') < 0 && !nm.equals("..")) { File f = new File(sp, nm); if (f.isDirectory()) target = f.getPath(); } } catch (Throwable ignored) { }
-        openFolderAt(target);
+        String c = childDir(sp, nm);
+        openFolderAt(c != null ? c : sp);
     }
     private void openFolderAt(String target) {
         while (target.length() > 1 && target.endsWith("/")) target = target.substring(0, target.length() - 1);
