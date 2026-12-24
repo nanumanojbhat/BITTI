@@ -16,3 +16,8 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups: { test-tools: { patterns: ['*'] } }
+  - package-ecosystem: maven
+    directory: /tests/android
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { test-tools: { patterns: ['*'] } }
