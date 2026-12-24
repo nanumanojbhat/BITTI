@@ -7,6 +7,6 @@ v = sys.argv[1]; s = open(os.path.join(os.path.dirname(os.path.abspath(__file__)
 if not m: sys.exit("CHANGELOG.md has no section for " + v)
 print(m.group(1).strip() + """
 
-**Install:** Windows: `BITTI-Setup-%s.exe`. Android: `BITTI-%s.apk`. Already have BITTI? It will offer this version by itself.
+**Install:** %s Already have BITTI? It will offer this version by itself.
 
-Check the files with `SHA256SUMS.txt`: see [SIGNING.md](https://github.com/nanumanojbhat/BITTI/blob/main/docs/SIGNING.md). Crafted by Manoj Bhat.""" % (v, v))
+Check the files with `SHA256SUMS.txt`: see [SIGNING.md](https://github.com/nanumanojbhat/BITTI/blob/main/docs/SIGNING.md). Crafted by Manoj Bhat.""" % ("Android: `BITTI-%s.apk`. For Windows, take the setup from the [project page](https://nanumanojbhat.github.io/BITTI/#get)." % v if "android" in sys.argv[2:] else "Windows: `BITTI-Setup-%s.exe`. Android: `BITTI-%s.apk`." % (v, v)))

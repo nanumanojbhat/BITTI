@@ -8,7 +8,7 @@
 <img src="https://img.shields.io/badge/licence-pick%201%20of%2010-ffb547?style=for-the-badge" alt="Pick one of ten licences">
 </p>
 
-<h3 align="center"><a href="https://github.com/nanumanojbhat/BITTI/releases/latest">Get it for Windows or Android</a> &nbsp;·&nbsp; <a href="https://nanumanojbhat.github.io/BITTI/">Play with it in your browser</a></h3>
+<h3 align="center"><a href="https://nanumanojbhat.github.io/BITTI/#get">Get it for Windows or Android</a> &nbsp;·&nbsp; <a href="https://nanumanojbhat.github.io/BITTI/">Play with it in your browser</a></h3>
 
 Somebody out there has your last piece. **BITTI** is the torrent client that tells you if they are online, why it is slow, and how to finish anyway. In words. Like a friend who knows torrents and has no patience for progress bars.
 

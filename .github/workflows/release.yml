@@ -21,12 +21,15 @@ jobs:
           [ -z "$(git diff --name-only "$BASE" HEAD | grep -v '^outbox/')" ] || { echo "outbox changes the source"; exit 1; }
           cd outbox; echo "bitti-release $(git show "$BASE:keys/bitti-release-ed25519.pub" | cut -d' ' -f1-2)" > /tmp/signers
           ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt
-          for f in "BITTI-Setup-$V.exe" "BITTI-$V.apk"; do ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s "$f.sig" < "$f"; grep -q " $f\$" SHA256SUMS.txt; done
+          F="BITTI-$V.apk"; [ ! -f "BITTI-Setup-$V.exe" ] || F="$F BITTI-Setup-$V.exe"   # a release may be Android only
+          [ "$(ls | grep -E "\.(exe|apk)$" | wc -w)" = "$(echo $F | wc -w)" ] || { echo "an unexpected program file"; exit 1; }
+          for f in $F; do ssh-keygen -Y verify -f /tmp/signers -I bitti-release -n file -s "$f.sig" < "$f"; grep -q " $f\$" SHA256SUMS.txt; done
           echo "V=$V" >> "$GITHUB_ENV"; echo "BASE=$BASE" >> "$GITHUB_ENV"
       - name: Antivirus engines first
         env: { VT_KEY: '${{ secrets.VT_KEY }}' }
-        run: python3 tools/virustotal.py --gate "$V" /tmp/scan "outbox/BITTI-Setup-$V.exe" "outbox/BITTI-$V.apk"
+        run: python3 tools/virustotal.py --gate "$V" /tmp/scan $(ls outbox/*.exe outbox/*.apk 2>/dev/null)
       - name: Draft, then empty the outbox
         run: |
-          gh release create "v$V" outbox/* -R "$GITHUB_REPOSITORY" --draft --target "$BASE" --title "BITTI $V" --notes-file <(python3 tools/release_notes.py "$V")
+          ONLY=""; ls outbox/*.exe >/dev/null 2>&1 || ONLY=android
+          gh release create "v$V" outbox/* -R "$GITHUB_REPOSITORY" --draft --target "$BASE" --title "BITTI $V" --notes-file <(python3 tools/release_notes.py "$V" $ONLY)
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/outbox"

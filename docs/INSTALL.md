@@ -92,7 +92,7 @@ Settings > Apps > BITTI > Uninstall, or:
 Needs Android 8.0 (API 26) or newer on an **arm64** phone. 
 
 ### 2.1 On the phone only
-1. Download `BITTI-2.1.5.apk` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.5/BITTI-2.1.5.apk in the phone browser.
+1. Download `BITTI-2.1.8.apk` from https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.8/BITTI-2.1.8.apk in the phone browser.
 2. Check the hash (optional, from a file manager with checksum support, or via section 2.2).
 3. Open the downloaded file. Android asks to allow installs from this source: *Settings > Install unknown apps >* pick the browser or file manager *> Allow from this source*. Go back and press Install.
 4. If Play Protect warns about an unknown developer, choose *More details > Install anyway* (the build is signed with the project key, not a Play Store key).
@@ -109,8 +109,8 @@ Needs Android 8.0 (API 26) or newer on an **arm64** phone.
    ```
 3. Verify and install:
    ```powershell
-   (Get-FileHash .\BITTI-2.1.5.apk -Algorithm SHA256).Hash
-   & $adb install -r .\BITTI-2.1.5.apk          # -r keeps data when updating
+   (Get-FileHash .\BITTI-2.1.8.apk -Algorithm SHA256).Hash
+   & $adb install -r .\BITTI-2.1.8.apk          # -r keeps data when updating
    & $adb shell am start -n com.manojbhat.bitti/.MainActivity
    ```
 4. Wireless variant (Android 11+): *Developer options > Wireless debugging > Pair device with pairing code*, then `& $adb pair <ip:port>` and `& $adb connect <ip:port>`.

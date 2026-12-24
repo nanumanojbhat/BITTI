@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2.1.8 (24 December 2026)
+**Android only for now.** Windows stays on 2.1.5, because Microsoft Defender flags the new setup (`Wacatac.B!ml`, a machine-learning guess we believe is wrong). It follows once the setup is signed by a publisher Windows knows.
+
 **New**
 - The DHT works through a SOCKS5 proxy, if the proxy relays UDP. In strict mode it used to be switched off; now its traffic goes through the proxy, with no open port and no name lookup beside it. If the proxy stops relaying, the DHT stops too: in strict mode nothing falls back to the normal line. Outside strict mode, a proxy without UDP support still means a direct DHT, as before.
 - Windows: when a tracker or DHT name cannot be looked up, BITTI asks Cloudflare or Google over an encrypted connection, as the Android app already could. Never used with a VPN adapter, a proxy or Offline mode.

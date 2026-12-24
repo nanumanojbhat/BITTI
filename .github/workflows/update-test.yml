@@ -14,7 +14,8 @@ jobs:
     env: { GH_TOKEN: '${{ github.token }}' }
     steps:
       - run: |
-          $rel = gh release list -R $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases -L 5 --json tagName -q '.[].tagName'; $new = $rel[0]; $old = $rel[1]; "from $old to $new"
+          $rel = gh release list -R $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases -L 5 --json tagName -q '.[].tagName'; if (-not (gh release view $rel[0] -R $env:GITHUB_REPOSITORY --json assets -q '.assets[].name' | Select-String '\.exe$')) { 'the newest release has no Windows setup: nothing to update to'; exit 0 }
+          $rel = @($rel | ? { gh release view $_ -R $env:GITHUB_REPOSITORY --json assets -q '.assets[].name' | Select-String '\.exe$' }); $new = $rel[0]; $old = $rel[1]; "from $old to $new"
           gh release download $old -R $env:GITHUB_REPOSITORY -p 'BITTI-Setup-*.exe' -D o; $s = (Get-ChildItem o -Filter *.exe).FullName; Start-Process $s -ArgumentList '/S' -Wait
           function Ver { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*').DisplayVersion }
           "installed: $(Ver)"; $exe = Join-Path (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | ? DisplayName -like 'BITTI*').InstallLocation 'BITTI.exe'

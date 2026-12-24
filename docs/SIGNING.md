@@ -25,7 +25,7 @@ ssh-keygen -Y verify -f allowed_signers -I bitti-release -n file -s SHA256SUMS.t
 ```
 ## Verify (Android, from a PC)
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs BITTI-2.1.5.apk
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs BITTI-2.1.8.apk
 # the certificate SHA-256 must match keys/bitti-apk-signing-cert.pem
 ```
 The same APK key signs every update, so Android refuses an update signed by anyone else.

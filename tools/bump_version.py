@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-3-Clause OR MPL-2.0 OR GPL-3.0-or-later OR LGPL-3.0-or-later OR AGPL-3.0-or-later OR Unlicense OR 0BSD OR CC0-1.0
 # SPDX-FileCopyrightText: 2026 Manoj Bhat
 """Two version numbers: the code (engine/brand.h) and the newest PUBLISHED release, which every download link and install command must name.
-bump_version.py --check: all files agree. bump_version.py 2.1.4: new number for the code. bump_version.py --published 2.1.4: run it after that release is public."""
+bump_version.py --check: all files agree. bump_version.py 2.1.4: new number for the code. bump_version.py --published windows 2.1.4 (or android): run it once that file is public."""
 import os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 V = r"(\d+\.\d+\.\d+)"
@@ -16,16 +16,21 @@ RULES = [
     ("android/app/build.sh", r"--version-name " + V, str, 1), ("android/app/build.sh", r"--version-code (\d+)", code, 1),
     ("PRIVACY.md", r"in version " + V, str, 1), ("README.md", r'BITTI\.exe" ' + V, str, 1), ("docs/SIGNING.md", r"VERSION=" + V, str, 1),
 ]
-# what people can download today; the first rule says which version that is
-PUBLISHED = [("docs/index.html", r"Version " + V, str, 1)] + [(f, r"BITTI-(?:Setup-)?" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] \
-  + [(f, r"releases/download/v" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md")]
+# what people can download today, per platform; the first rule of each says which version that is
+PUBLISHED = {
+    "windows": [("docs/index.html", r'id="vwin">' + V, str, 1), ("docs/INSTALL.md", r"releases/download/v" + V + "'", str, 1)]
+        + [(f, r"BITTI-Setup-" + V, str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] + [(f, r"releases/download/v" + V + "/BITTI-Setup", str, 1) for f in ("README.md", "docs/index.html", "docs/INSTALL.md")],
+    "android": [("docs/index.html", r'id="vapk">' + V, str, 1)]
+        + [(f, r"BITTI-" + V, str, 1) for f in ("docs/index.html", "docs/INSTALL.md", "docs/SIGNING.md")] + [(f, r"releases/download/v" + V + r"/BITTI-\d", str, 1) for f in ("docs/index.html", "docs/INSTALL.md")],
+}
 def main():
     a = sys.argv[1:]; pub = a[:1] == ["--published"]
-    if a == ["--check"]: bad = run(RULES, None) + run(PUBLISHED, None)
-    elif len(a) == 1 + pub and re.fullmatch(V, a[-1]): bad = run(PUBLISHED if pub else RULES, a[-1])
+    if a == ["--check"]: bad = run(RULES, None) + sum((run(r, None) for r in PUBLISHED.values()), [])
+    elif pub and len(a) == 3 and a[1] in PUBLISHED and re.fullmatch(V, a[2]): bad = run(PUBLISHED[a[1]], a[2])
+    elif len(a) == 1 and re.fullmatch(V, a[0]): bad = run(RULES, a[0])
     else: sys.exit(__doc__)
     now = lambda r: re.search(r[0][1], open(r[0][0], encoding="utf-8").read()).group(1)
-    print("\n".join(bad) if bad else "code %s, published %s" % (now(RULES), now(PUBLISHED))); sys.exit(1 if bad else 0)
+    print("\n".join(bad) if bad else "code %s, published: Windows %s, Android %s" % (now(RULES), now(PUBLISHED["windows"]), now(PUBLISHED["android"]))); sys.exit(1 if bad else 0)
 def run(rules, new):
     check = new is None; want = re.search(rules[0][1], open(rules[0][0], encoding="utf-8").read()).group(1) if check else new
     if any(int(x) > 9 for x in want.split(".")[1:]): sys.exit("minor and patch must stay below 10: the Android version code and the peer id have one digit for each")

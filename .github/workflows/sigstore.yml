@@ -26,7 +26,7 @@ jobs:
           echo '{"checked":"OpenSSH signature of SHA256SUMS.txt with keys/bitti-release-ed25519.pub","tag":"'"$TAG"'"}' > /tmp/pred.json
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - run: |
-          cd d && for f in *.exe *.apk SHA256SUMS.txt; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"; done
+          cd d && shopt -s nullglob && for f in *.exe *.apk SHA256SUMS.txt; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"; done
           for f in *.exe *.apk SHA256SUMS.txt; do cosign verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "^https://github.com/$GITHUB_REPOSITORY/" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"; done
       - if: github.event_name == 'release' || inputs.upload
         run: cd d && gh release upload "$TAG" ./*.sigstore.json -R "$GITHUB_REPOSITORY" --clobber
