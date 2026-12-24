@@ -70,7 +70,11 @@ static bool HttpGet(const std::wstring& url, bytes& body, std::wstring& err, int
         if (NetBlocked()) { err = L"Blocked: bound network adapter is down"; return false; }
         if (NetOwnHttpNeeded()) return OwnHttp(url, body, err, timeoutMs, method, postData, extraHeaders, maxBody, status);
     }
-    return HttpGetWin(url, body, err, timeoutMs, method, postData, extraHeaders, maxBody, status, false);
+    if (HttpGetWin(url, body, err, timeoutMs, method, postData, extraHeaders, maxBody, status, false)) return true;
+    if (t_lan || err.compare(0, 5, L"HTTP ") == 0 || !NetDohFallbackOn()) return false; // an HTTP status means the name was found
+    std::string h = ToUtf8(url); size_t b = h.find("://"); if (b == std::string::npos) return false; h = h.substr(b + 3); h = h.substr(0, h.find_first_of("/?#")); if (h.empty() || h[0] == '[' || h.find('@') != std::string::npos) return false; h = h.substr(0, h.find(':'));
+    addrinfo hn = {}, *r = nullptr; hn.ai_socktype = SOCK_STREAM; if (getaddrinfo(h.c_str(), "80", &hn, &r) == 0) { freeaddrinfo(r); return false; } // the name is fine, the server is not
+    body.clear(); err.clear(); return OwnHttp(url, body, err, timeoutMs, method, postData, extraHeaders, maxBody, status); // the name did not resolve: our own client can ask over HTTPS (NetLookup)
 }
 
 #else
@@ -152,7 +156,7 @@ static bool UdpRoundTrip(SOCKET s, const sockaddr* to, int tolen, const bytes& r
 static bool UdpAnnounceFam(const AnnounceJob& j, AnnounceResult& r, int fam, const std::string& host, const std::string& port, bool& dnsFail) {
     dnsFail = false;
     addrinfo hints = {}, *res = nullptr; hints.ai_family = fam == 6 ? AF_INET6 : AF_INET; hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) != 0 || !res) { dnsFail = true; r.msg = L"DNS lookup failed"; return false; }
+    if (NetLookup(host.c_str(), port.c_str(), &hints, &res) != 0 || !res) { dnsFail = true; r.msg = L"DNS lookup failed"; return false; }
     if (fam == 6) { // 64:ff9b::/96 (NAT64): an IPv4-only tracker behind the carrier's translator would answer with 6-byte peers on this socket; the plain IPv4 announce already covers it
         static const uint8_t nat64[12] = { 0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0 }; const uint8_t* b = (const uint8_t*)&((sockaddr_in6*)res->ai_addr)->sin6_addr;
         if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && !memcmp(b + 4, nat64 + 4, 8)) { freeaddrinfo(res); dnsFail = true; r.msg = L"NAT64 address"; return false; }
@@ -190,7 +194,7 @@ static bool WantV6Trackers() { return TuneInt("trk6", 1, 0, 1) && HaveGlobalV6()
 static void UdpAnnounce(const AnnounceJob& j, AnnounceResult& r, bool& followV6) {
     followV6 = false;
     if (NetBlocked()) { r.ok = false; r.msg = L"Blocked: bound network adapter is down"; return; }
-    if (NetProxyActive() && NetProxyTrackers()) { r.ok = false; r.msg = L"UDP tracker skipped: a proxy is active (UDP would bypass it)"; return; }
+    if (NetProxyActive() && NetProxyTrackers()) { r.ok = false; r.msg = L"UDP tracker skipped: a proxy is active"; return; }
     std::string rest = j.url.substr(6); size_t sl = rest.find('/'); std::string hostport = rest.substr(0, sl);
     size_t col = hostport.rfind(':'); if (col == std::string::npos || (hostport[0] == '[' && hostport.find(']') > col)) { r.ok = false; r.msg = L"No port in URL"; return; }
     std::string host = hostport.substr(0, col), port = hostport.substr(col + 1);

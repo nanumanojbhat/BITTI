@@ -461,7 +461,7 @@ int TuneInt(const char* key, int def, int lo, int hi) { int v = g_set.XInt(key, 
 #ifndef BITTI_ANDROID
 void DnsStats(DnsStatsT& s) { s = DnsStatsT(); }
 void DnsFlushNegative() {}
-void DnsSetFallback(bool) {} // Windows only ever uses its own resolver
+void DnsSetFallback(bool) {} // Windows: see NetLookup (engine_priv.cpp)
 #endif
 // A string that changes whenever the address the phone uses to reach the internet changes (Wi-Fi <-> mobile data, new DHCP lease, VPN up/down).
 // Connecting a UDP socket sends nothing; it only asks the kernel which source address the default route would use (no netlink / permissions needed).

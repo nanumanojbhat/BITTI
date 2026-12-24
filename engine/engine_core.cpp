@@ -48,6 +48,7 @@ bool SendDgram(const char* d, int n, const Addr& to) {
         SOCKET s = relay.ss_family == AF_INET6 ? g_udp6 : g_udp; if (s == INVALID_SOCKET) s = g_udp; if (s == INVALID_SOCKET) return false;
         return sendto(s, w.data(), (int)w.size(), 0, (sockaddr*)&relay, rlen) >= 0;
     }
+    if (!NetUdpAllowed()) return false; // strict proxy and no association (it may have dropped a moment ago): never the direct route
     if (to.is6) { if (g_udp6 == INVALID_SOCKET) return false; sockaddr_in6 s6 = to.sa6(); return sendto(g_udp6, d, n, 0, (sockaddr*)&s6, sizeof s6) >= 0; }
     if (g_udp == INVALID_SOCKET) return false; sockaddr_in sa = to.sa(); return sendto(g_udp, d, n, 0, (sockaddr*)&sa, sizeof sa) >= 0;
 }
@@ -1023,7 +1024,7 @@ static void OnHolepunch(Peer* p, const bytes& body) {
         if (!a.valid() || IpBlocked(a) || !UtpSockFor(a)) return;
         for (auto q : t->peers) if (!q->dead && PeerDialAddr(q) == a) return;
         if (!t->cands.count(a)) { Candidate c; c.source = 3; c.utp = true; t->cands[a] = c; }
-        ConnectPeer(t, a, g_set.encryption >= 2, true);
+        ConnectPeer(t, a, g_set.encryption >= 2 || (g_set.encryption >= 1 && NetHostile()), true);
     }
 }
 static void OnExtended(Peer* p, const bytes& payload) {
@@ -1282,7 +1283,7 @@ static void ManageConnections(Torrent* t, int& halfOpenBudget, int cap) {
             if (c.lastTry && now - c.lastTry < (lonely ? 6000ULL << std::min(c.fails, 4) : (u64)60000 * std::max(c.fails, 1))) continue; // nobody else to ask: 6 s, 12 s, 24 s ... instead of a minute
             if (IpBlocked(kv.first)) { c.banned = true; continue; }
             static const bool testUtp = getenv("BITTI_TEST_UTP") != nullptr; // test hook: every outgoing connection over uTP
-            c.lastTry = now; ConnectPeer(t, kv.first, g_set.encryption == 2 || (g_set.encryption == 1 && c.mode == 0), c.utp || testUtp); started++; halfOpenBudget--;
+            c.lastTry = now; ConnectPeer(t, kv.first, g_set.encryption == 2 || (g_set.encryption == 1 && (c.mode == 0 || NetHostile())), c.utp || testUtp); started++; halfOpenBudget--; // on a watched path, lead with the encrypted handshake to dodge DPI (plaintext peers are still accepted)
         }
     }
 }
@@ -2044,8 +2045,8 @@ static inline int UnwrapRelay(char* buf, int n, Addr& from) {
     bool fromRelay = false;
     if (relay.ss_family == AF_INET && !from.is6) { sockaddr_in* r = (sockaddr_in*)&relay; fromRelay = from.ip == ntohl(r->sin_addr.s_addr) && from.port == ntohs(r->sin_port); }
     else if (relay.ss_family == AF_INET6 && from.is6) { sockaddr_in6* r = (sockaddr_in6*)&relay; fromRelay = memcmp(from.ip6, &r->sin6_addr, 16) == 0 && from.port == ntohs(r->sin6_port); }
-    if (!fromRelay) return n;
-    int p = NetProxyUdpParse(buf, n, from); return p < 0 ? 0 : p; // malformed/fragmented -> drop
+    if (!fromRelay) return -2; // somebody talking to our real address: an answer would tie it to the proxy's
+    int p = NetProxyUdpParse(buf, n, from); return p <= 0 ? -2 : p; // malformed / fragmented
 }
 // one datagram + sender (+ kernel arrival timestamp on Linux/Android: ageUs = how long it sat in the socket buffer before we read it)
 static int RecvDgram(SOCKET us, char* buf, int cap, Addr& from, uint32_t& ageUs) {
@@ -2146,7 +2147,7 @@ static DWORD WINAPI EngineThread(LPVOID) {
                     if (us == INVALID_SOCKET || !readable(iU[fam])) continue;
                     char buf[4096];
                     for (int k = 0; k < 256; k++) {
-                        Addr af; uint32_t ageUs = 0; int n = RecvDgram(us, buf, sizeof buf, af, ageUs); if (n <= 0) break;
+                        Addr af; uint32_t ageUs = 0; int n = RecvDgram(us, buf, sizeof buf, af, ageUs); if (n == -2) continue; if (n <= 0) break; // -2: dropped, read on
                         gotUdp = true;
                         if (buf[0] == 'd') DhtOnPacket(buf, n, af); // BEP 5 over IPv4 and BEP 32 over IPv6
                         else if (g_set.utp && UtpLooksLike(buf, n)) {
@@ -2242,7 +2243,15 @@ static DWORD WINAPI EngineThread(LPVOID) {
 
 // ============================================================== start / stop
 static void OpenSockets() {
-    if (!NetUdpAllowed() || NetBlocked()) { g_port = g_set.port; return; } // strict proxy / kill switch: no listening sockets at all
+    if (!NetUdpAllowed() || NetBlocked()) { // strict proxy / kill switch: no listening sockets at all
+        g_port = g_set.port; sockaddr_storage relay; int rl; if (NetBlocked() || !NetProxyUdpReady(relay, rl)) return;
+        bool v6 = relay.ss_family == AF_INET6; SOCKET u = socket(relay.ss_family, SOCK_DGRAM, IPPROTO_UDP); if (u == INVALID_SOCKET) return; // one outgoing UDP socket on a random port, used only to talk to the proxy's relay
+        sockaddr_in a4 = {}; a4.sin_family = AF_INET; a4.sin_addr.s_addr = INADDR_ANY; NetListenAddr4(a4); a4.sin_port = 0;
+        sockaddr_in6 a6 = {}; a6.sin6_family = AF_INET6; a6.sin6_addr = in6addr_any; if (v6 && !NetListenAddr6(a6)) { closesocket(u); return; } a6.sin6_port = 0;
+        if (bind(u, v6 ? (sockaddr*)&a6 : (sockaddr*)&a4, v6 ? (int)sizeof a6 : (int)sizeof a4) != 0) { closesocket(u); return; }
+        u_long nb = 1; ioctlsocket(u, FIONBIO, &nb); TuneUdpSocket(u); DWORD no = FALSE, br; WSAIoctl(u, _WSAIOW(IOC_VENDOR, 12), &no, sizeof no, nullptr, 0, &br, nullptr, nullptr);
+        (v6 ? g_udp6 : g_udp) = u; return;
+    }
     for (int attempt = 0; attempt < 20; attempt++) {
         int port = g_set.port + attempt;
         SOCKET l = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -2293,7 +2302,7 @@ static void NetReroute() {
     for (auto p : g_pending) if (!p->dead) KillPeer(p);
     CloseSockets(); g_port = 0; OpenSockets(); g_incomingSeen = false; DhtNetworkChanged();
     if (g_port && g_port != g_set.port) g_set.port = g_port;
-    if (g_set.lsd && NetUdpAllowed() && !NetBound()) LsdOpen(); else LsdClose();
+    if (g_set.lsd && NetUdpAllowed() && !NetBound() && !NetProxyActive()) LsdOpen(); else LsdClose();
     StopUpnp(); StopNatPmp();
     if (!NetProxyActive() && !NetBound()) { if (g_set.upnp && g_port) StartUpnp(g_port); if (g_set.natpmp && g_port) StartNatPmp(g_port); }
     for (auto t : g_torrents) { for (auto& tr : t->trackers) tr.next = 0; }
@@ -2426,7 +2435,7 @@ bool eng::Start(const std::wstring& dataDir) {
     if (g_set.ipFilter && !g_set.ipFilterPath.empty()) eng::LoadIpFilter(g_set.ipFilterPath);
     DiskStart();
     LoadTorrents(); AutoInit();
-    if (g_set.lsd && NetUdpAllowed() && !NetBound()) LsdOpen();
+    if (g_set.lsd && NetUdpAllowed() && !NetBound() && !NetProxyActive()) LsdOpen();
     g_running = true;
     StartTrackerListUpdater(); InsightStart();
     if (!NetProxyActive() && !NetBound()) { if (g_set.upnp && g_port) StartUpnp(g_port); if (g_set.natpmp && g_port) StartNatPmp(g_port); } else if (!NetProxyActive() && g_set.natpmp && g_port) StartNatPmp(g_port); // bound to a VPN adapter: ask its gateway for the forwarded port
@@ -2486,7 +2495,7 @@ void eng::SetSettings(const Settings& s) {
     g_set = s; g_settingsDirty = true;
     bool netChg = NetApply(g_set);
     if (g_set.encryption < 0 || g_set.encryption > 2) g_set.encryption = 1;
-    if (lsdChange) { if (g_set.lsd && NetUdpAllowed() && !NetBound()) LsdOpen(); else LsdClose(); }
+    if (lsdChange) { if (g_set.lsd && NetUdpAllowed() && !NetBound() && !NetProxyActive()) LsdOpen(); else LsdClose(); }
     if (netChg && !portChange) NetReroute();
     if (pubChange) for (auto t : g_torrents) { RemoveDefaultTrackers(t); AddDefaultTrackers(t); }
     if (ipfChange) {
@@ -2619,7 +2628,7 @@ struct PeerResolveJob { int id; std::string host; int port; };
 static DWORD WINAPI PeerResolveThread(LPVOID arg) {
     PeerResolveJob* j = (PeerResolveJob*)arg; if (NetBlocked() || NetProxyPeers()) { delete j; return 0; } // the lookup itself would go around the proxy
     addrinfo hints = {}, *res = nullptr; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM; std::vector<Addr> v;
-    if (getaddrinfo(j->host.c_str(), std::to_string(j->port).c_str(), &hints, &res) == 0 && res) {
+    if (NetLookup(j->host.c_str(), std::to_string(j->port).c_str(), &hints, &res) == 0 && res) {
         for (addrinfo* p = res; p && v.size() < 4; p = p->ai_next) { if (p->ai_family == AF_INET) { Addr a = Addr::From(*(sockaddr_in*)p->ai_addr); v.push_back(a); } else if (p->ai_family == AF_INET6) v.push_back(Addr::From6(*(sockaddr_in6*)p->ai_addr)); }
         freeaddrinfo(res);
     }

@@ -41,6 +41,7 @@ Same C++ engine on the phone and the PC, same blunt answers. Pull the SD card mi
 | [About 3,100 trackers](docs/TRACKERS.md) | uTP that backs off for your video call, TCP, hole punching | Blames the peer who sent the broken block | Waits for unplugged drives |
 | Peer exchange, local discovery | UPnP and NAT-PMP | SOCKS5 and HTTP proxy, IP filter | Stops before the disk is full |
 | RSS rules, IRC announces | Web seeds, rarest first, endgame, super seeding | VPN kill switch on Windows, VPN lock on Android | Unpacks, renames, tidies up |
+| DHT through a SOCKS5 proxy that relays UDP | Encrypted name lookup when the normal one fails | Encrypted handshake first on a VPN or proxy | |
 | Remembers good peers | Cross-seed without a second copy | Six kinds of signature | [JSON-RPC](docs/RPC_API.md) for your doorbell |
 
 ## Your browser friends can join now
@@ -50,7 +51,7 @@ Some people download inside a web page (WebTorrent). Most desktop clients cannot
 
 **Windows**, for people who like typing:
 ```powershell
-iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.7/BITTI-Setup-2.1.7.exe -OutFile $env:TEMP\bitti.exe
+iwr https://github.com/nanumanojbhat/BITTI/releases/download/v2.1.8/BITTI-Setup-2.1.8.exe -OutFile $env:TEMP\bitti.exe
 Get-FileHash $env:TEMP\bitti.exe          # compare with SHA256SUMS.txt in the release
 & $env:TEMP\bitti.exe /S /firewall /launch
 ```
@@ -63,7 +64,7 @@ Every step: [INSTALL.md](docs/INSTALL.md). Trust nobody, us included: [SIGNING.m
 ## Numbers we can look in the eye
 - **111 MiB/s**, one seed to one downloader, hashed and written, with one two-core machine playing both roles. Your speed belongs to your line and your swarm.
 - **37 of 37** checks with real engines trading real files, 4 of 4 with 1,400 people connected at once, 15 of 15 hybrid checks against libtorrent, 7 of 7 against the real WebTorrent client in a real Chromium, 43 of 43 unit checks, 19 of 19 on the exact Android engine under emulation, 14 of 14 Android checks.
-- **32 of 32** VPN and proxy checks with every packet counted. We pulled the VPN out mid-download. Packets on the normal line: 0.
+- **42 of 42** VPN and proxy checks with every packet counted. We pulled the VPN out mid-download, and stopped the proxy's UDP relay mid-session. Packets on the normal line: 0.
 - The same tests run again with every memory access watched. On day one that found a crash on quitting in our own code.
 - Every change is installed, run and uninstalled on a **real Windows machine**, firewall rule included.
 - **3,639** trackers get a knock on the door every night. 234 answered the first time.
@@ -78,12 +79,12 @@ World's fastest? We will not say that, because nobody can.
 - Browser peers need WebRTC, and WebRTC would talk around a proxy, so it is off while you use one.
 - The Android VPN lock ties BITTI's connections to your VPN. It guards BITTI, not your phone: for that, use Android's own "Block connections without VPN".
 - With a VPN adapter chosen on Windows, name lookups still go through Windows itself.
-- BITTI asks GitHub for updates and tracker lists, and on Android public DNS when the phone's own fails. None of it is about you. A magnet's file list comes from peers, never from a public cache. Offline mode switches it all off. The full list of connections: [PRIVACY.md](PRIVACY.md).
+- BITTI asks GitHub for updates and tracker lists, and public DNS when the normal one fails. None of it is about you. A magnet's file list comes from peers, never from a public cache. Offline mode switches it all off. The full list of connections: [PRIVACY.md](PRIVACY.md).
 
 ## Build it yourself
 ```bash
 bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.7
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.8
 bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
 bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```

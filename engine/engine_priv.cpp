@@ -76,7 +76,7 @@ static struct NetState {
     bool blocked = false, hold = false; // hold: Android start-up, nothing may leave before the app has sent its VPN / proxy settings
     bool pxBusy = false, pxFresh = false; u64 pxNext = 0;
     // SOCKS5 UDP ASSOCIATE: one control TCP connection per association; its BND endpoint relays every datagram (DHT, uTP, UDP trackers).
-    bool udpOn = true, udpReady = false, udpBusy = false; SOCKET udpCtl = INVALID_SOCKET; sockaddr_storage relay = {}; int relayLen = 0; u64 udpNext = 0;
+    bool udpOn = true, udpReady = false, udpBusy = false; SOCKET udpCtl = INVALID_SOCKET; sockaddr_storage relay = {}; int relayLen = 0; u64 udpNext = 0; bool udpDirty = false; // association state changed: reopen/close the UDP socket on the next poll
 } N;
 static void NLock() { if (!g_ncsInit) { InitializeCriticalSection(&g_ncs); g_ncsInit = true; } EnterCriticalSection(&g_ncs); }
 static void NUnlock() { LeaveCriticalSection(&g_ncs); }
@@ -135,7 +135,7 @@ bool NetApply(const Settings& s) {
     std::string h = ToUtf8(s.proxyHost); bool pxChanged = N.proxyType != s.proxyType || N.pxHost != h || N.pxPort != s.proxyPort;
     N.proxyType = s.proxyType; N.pxHost = h; N.pxPort = s.proxyPort; N.user = ToUtf8(s.proxyUser); N.pass = ToUtf8(s.proxyPass);
     N.peers = s.proxyPeers; N.trackers = s.proxyTrackers; N.strict = s.proxyStrict; N.kill = s.killSwitch; N.udpOn = s.XBool("proxyUdp", true);
-    if (pxChanged && (N.udpReady || N.udpCtl != INVALID_SOCKET)) UdpTeardown(); // a changed proxy invalidates any live association
+    if (pxChanged) { UdpTeardown(); N.udpNext = 0; } // a changed proxy invalidates any live association
     bool bindChanged = N.bindName != s.bindAdapter; N.bindName = s.bindAdapter;
     if (pxChanged) N.pxNext = 0; if (pxChanged || (N.proxyType && !N.pxResolved)) ResolveProxy(); bool fresh = N.pxFresh; N.pxFresh = false; bool wasBlocked = N.blocked;
     NetAdapter old = N.ad; bool had = N.haveAdapter;
@@ -144,22 +144,24 @@ bool NetApply(const Settings& s) {
     N.blocked = N.hold || !N.bindName.empty() && !N.haveAdapter && N.kill || (N.proxyType && N.peers && !N.pxResolved && N.kill);
     N.status = N.bindName.empty() ? (N.proxyType ? L"Proxy active" : L"Direct (no binding)") : N.haveAdapter ? L"Bound to " + N.ad.name : (N.kill ? L"Kill switch: adapter \"" + N.bindName.substr(0, N.bindName.find_first_of(L"#=")) + L"\" is not available - all transfers stopped" : L"Adapter missing - sending unbound");
     bool addrChanged = had != N.haveAdapter || (N.haveAdapter && (memcmp(&old.a4, &N.ad.a4, sizeof old.a4) != 0 || memcmp(&old.a6, &N.ad.a6, sizeof old.a6) != 0));
+    if (addrChanged || bindChanged) { UdpTeardown(); N.udpNext = 0; } // the association belongs to the old route
     if (N.proxyType && !N.pxResolved && N.bindName.empty()) N.status = L"Looking for the proxy \x2014 " + std::wstring(N.kill ? L"transfers wait until it is found" : L"no answer yet");
     bool dohOk = s.XBool("dns_fallback", true) && !s.XBool("offline", false) && N.bindName.empty() && !(N.proxyType && !N.pxHost.empty());
     DnsSetFallback(dohOk); g_dohOk = dohOk; // public DNS would go around a VPN binding or a proxy
     return pxChanged || bindChanged || addrChanged || fresh || wasBlocked != N.blocked;
 }
 void NetHold(bool on) { NGuard g; N.hold = on; if (on) N.blocked = true; }
-bool NetPoll() { // once a second; true when the adapter address changed or appeared/vanished
-    Settings s; { NGuard g; if (N.bindName.empty() && !N.pxFresh && !(N.proxyType && !N.pxResolved)) return false; }
-    { Lock l; s = g_set; } return NetApply(s);
+bool NetPoll() { // once a second; true when the adapter address changed or appeared/vanished, or the SOCKS5 UDP association came up or dropped
+    Settings s; bool dirty; { NGuard g; dirty = N.udpDirty; N.udpDirty = false; if (!dirty && N.bindName.empty() && !N.pxFresh && !(N.proxyType && !N.pxResolved)) return false; }
+    { Lock l; s = g_set; } bool r = NetApply(s); return r || dirty;
 }
 bool NetBlocked() { NGuard g; return N.blocked; }
 std::wstring NetStatusText() { NGuard g; return N.status; }
 bool NetProxyActive() { NGuard g; return N.proxyType != 0 && !N.pxHost.empty(); }
 bool NetProxyPeers() { NGuard g; return N.proxyType != 0 && N.peers && !N.pxHost.empty(); }
 bool NetProxyTrackers() { NGuard g; return N.proxyType != 0 && N.trackers && !N.pxHost.empty(); }
-bool NetUdpAllowed() { NGuard g; if (N.udpReady) return true; return !(N.proxyType != 0 && N.strict && !N.pxHost.empty()); } // a live SOCKS5 UDP association carries UDP even in strict mode
+bool NetUdpAllowed() { NGuard g; return !(N.proxyType != 0 && N.strict && !N.pxHost.empty()); } // UDP on the DIRECT route; a live SOCKS5 association is a separate question (NetProxyUdpReady)
+bool NetHostile() { NGuard g; return !N.bindName.empty() || (N.proxyType != 0 && !N.pxHost.empty()); } // the user set up a VPN binding or proxy: treat the path as watched, lead with encryption
 bool NetIncomingAllowed() { return NetUdpAllowed(); }
 bool NetBound() { NGuard g; return !N.bindName.empty(); }
 bool NetOwnHttpNeeded() { NGuard g; return !N.bindName.empty() || (N.proxyType != 0 && N.trackers && !N.pxHost.empty()); }
@@ -255,7 +257,7 @@ SOCKET NetConnectHost(const std::string& host, int port, int timeoutMs, std::wst
     if (!px) {
         addrinfo hints = {}, *res = nullptr; hints.ai_socktype = SOCK_STREAM; hints.ai_family = NetBoundHas6() ? AF_UNSPEC : AF_INET;
         { NGuard g; if (!N.bindName.empty()) hints.ai_family = N.ad.has4 && !N.ad.has6 ? AF_INET : (N.ad.has6 && !N.ad.has4 ? AF_INET6 : AF_UNSPEC); }
-        if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { err = L"Host not found"; return INVALID_SOCKET; }
+        if (NetLookup(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { err = L"Host not found"; return INVALID_SOCKET; }
         SOCKET s = INVALID_SOCKET; std::wstring e2;
         for (addrinfo* a = res; a && s == INVALID_SOCKET; a = a->ai_next) s = RawConnect(a->ai_addr, (int)a->ai_addrlen, timeoutMs, true, e2);
         freeaddrinfo(res); if (s == INVALID_SOCKET) err = e2.empty() ? L"Connection failed" : e2; return s;
@@ -283,8 +285,8 @@ SOCKET NetConnectHost(const std::string& host, int port, int timeoutMs, std::wst
 // ------------------------------------------------------------------ SOCKS5 UDP ASSOCIATE
 // A SOCKS5 proxy relays UDP only through a live association: open a TCP control connection, send CMD=3, and the reply's BND.ADDR:BND.PORT is the
 // relay endpoint. Every datagram is wrapped (RSV RSV FRAG ATYP DST.ADDR DST.PORT DATA) and sent to it; replies arrive wrapped the same way. The
-// association lasts exactly as long as the control socket stays open, so we hold it and tear the relay down the moment it drops. This tunnels DHT,
-// uTP and UDP trackers through the proxy instead of leaking them on the direct route (non-strict) or losing them entirely (strict).
+// association lasts exactly as long as the control socket stays open, so we hold it and tear the relay down the moment it drops. It carries the DHT. Peers
+// still go through CONNECT (no uTP behind a proxy) and UDP trackers are still skipped: many proxies accept only one client port per association.
 // one blocking SOCKS5 greeting + auth + UDP ASSOCIATE on a worker thread; stores the relay endpoint and keeps the control socket open
 static DWORD WINAPI UdpAssocThread(LPVOID) {
     sockaddr_storage pa; int pl; std::string user, pass;
@@ -305,16 +307,20 @@ static DWORD WINAPI UdpAssocThread(LPVOID) {
                     else if (hd[3] == 4) { char b[18]; if (RecvN(s, b, 18)) { sockaddr_in6* r = (sockaddr_in6*)&relay; r->sin6_family = AF_INET6; memcpy(&r->sin6_addr, b, 16); memcpy(&r->sin6_port, b + 16, 2); rlen = sizeof(sockaddr_in6); ok = true; } }
                     else if (hd[3] == 3) { char l; if (RecvN(s, &l, 1)) { char dn[256]; if (RecvN(s, dn, (uint8_t)l + 2)) ok = false; } } // named relay: unsupported
                     // a relay bound to 0.0.0.0 means "same host as the proxy": use the proxy's own address
-                    if (ok && relay.ss_family == AF_INET && ((sockaddr_in*)&relay)->sin_addr.s_addr == 0) { uint16_t p = ((sockaddr_in*)&relay)->sin_port; memcpy(&relay, &pa, pl); rlen = pl; if (relay.ss_family == AF_INET) ((sockaddr_in*)&relay)->sin_port = p; }
+                    bool any = relay.ss_family == AF_INET ? ((sockaddr_in*)&relay)->sin_addr.s_addr == 0 : !memcmp(&((sockaddr_in6*)&relay)->sin6_addr, &in6addr_any, 16);
+                    if (ok && any) { uint16_t p = relay.ss_family == AF_INET ? ((sockaddr_in*)&relay)->sin_port : ((sockaddr_in6*)&relay)->sin6_port; memcpy(&relay, &pa, pl); rlen = pl; if (pa.ss_family == AF_INET) ((sockaddr_in*)&relay)->sin_port = p; else ((sockaddr_in6*)&relay)->sin6_port = p; }
                 }
             }
         }
-        if (!ok) { closesocket(s); s = INVALID_SOCKET; }
+        if (ok) { u_long nb = 1; ioctlsocket(s, FIONBIO, &nb); } // the engine loop peeks at it once a second and must never wait
+        else { closesocket(s); s = INVALID_SOCKET; }
     }
-    { NGuard g; N.udpBusy = false; if (ok) { if (N.udpCtl != INVALID_SOCKET) closesocket(N.udpCtl); N.udpCtl = s; N.relay = relay; N.relayLen = rlen; N.udpReady = true; } else { N.udpReady = false; N.udpNext = NowMs() + 30000; } }
+    { NGuard g; N.udpBusy = false;
+      if (ok && !(N.proxyType == 1 && N.udpOn && N.pxResolved && N.pxLen == pl && !memcmp(&N.pxAddr, &pa, pl) && N.user == user && N.pass == pass)) { closesocket(s); N.udpNext = 0; return 0; } // the proxy was changed meanwhile
+      if (ok) { if (N.udpCtl != INVALID_SOCKET) closesocket(N.udpCtl); N.udpCtl = s; N.relay = relay; N.relayLen = rlen; N.udpReady = true; N.udpDirty = true; } else { N.udpReady = false; N.udpNext = NowMs() + 30000; } }
     return 0;
 }
-static void UdpTeardown() { if (N.udpCtl != INVALID_SOCKET) { closesocket(N.udpCtl); N.udpCtl = INVALID_SOCKET; } N.udpReady = false; }
+static void UdpTeardown() { if (N.udpCtl != INVALID_SOCKET) { closesocket(N.udpCtl); N.udpCtl = INVALID_SOCKET; } if (N.udpReady) N.udpDirty = true; N.udpReady = false; }
 
 // once a second from the engine: bring the association up when wanted, notice when it drops
 void NetProxyUdpTick() {
@@ -654,13 +660,35 @@ bool NetDohResolve(const std::string& name, bool want6, std::vector<std::string>
 #endif
 }
 
+// getaddrinfo with a second try over DNS-over-HTTPS (Windows; the Android build does this inside its own resolver). Free the result with freeaddrinfo.
+// IPv4 only, public names only, and a name that failed there too is not asked again for ten minutes: tracker lists are full of dead names.
+int NetLookup(const char* host, const char* port, const addrinfo* hints, addrinfo** res) {
+    int e = getaddrinfo(host, port, hints, res);
+#if defined(_WIN32) && !defined(BITTI_ANDROID)
+    if (e == 0 && *res) return 0;
+    if (!NetDohFallbackOn() || (hints && hints->ai_family == AF_INET6)) return e ? e : EAI_NONAME;
+    std::string n = host; for (auto& c : n) c = (char)tolower((uint8_t)c); while (!n.empty() && n.back() == '.') n.pop_back();
+    size_t dot = n.rfind('.'); std::string tld = dot == std::string::npos ? "" : n.substr(dot + 1);
+    if (tld.empty() || n.find(':') != std::string::npos || isdigit((uint8_t)tld[0]) || tld == "local" || tld == "lan" || tld == "home" || tld == "internal" || tld == "localhost" || tld == "test" || tld == "invalid" || tld == "onion" || tld == "i2p" || n.find(".home.arpa") != std::string::npos) return e ? e : EAI_NONAME;
+    static std::map<std::string, u64> bad;
+    { NGuard g; auto it = bad.find(n); if (it != bad.end() && NowMs() - it->second < 600000) return e ? e : EAI_NONAME; }
+    std::vector<std::string> v4, v6; uint32_t ttl = 0; NetDohResolve(n, false, v4, v6, ttl, 4000);
+    addrinfo h = {}; if (hints) h = *hints; h.ai_family = AF_INET; h.ai_flags |= AI_NUMERICHOST;
+    for (auto& ip : v4) if (getaddrinfo(ip.c_str(), port, &h, res) == 0 && *res) return 0;
+    { NGuard g; if (bad.size() > 4000) bad.clear(); bad[n] = NowMs(); }
+    return e ? e : EAI_NONAME;
+#else
+    return e;
+#endif
+}
+
 // ------------------------------------------------------------------ leak test
 std::wstring NetLeakTest() {
     std::wstring r; Settings s; { Lock l; s = g_set; }
     r += L"Binding: " + NetStatusText() + L"\r\n";
     { NGuard g; if (!N.bindName.empty() && N.haveAdapter) { char b4[64] = "-", b6[64] = "-"; if (N.ad.has4) inet_ntop(AF_INET, &N.ad.a4.sin_addr, b4, sizeof b4); if (N.ad.has6) inet_ntop(AF_INET6, &N.ad.a6.sin6_addr, b6, sizeof b6); r += L"Adapter addresses: " + FromUtf8(b4) + L"  " + FromUtf8(b6) + L"\r\nPeer, tracker and listen sockets are bound to this address; the OS cannot route them through any other adapter.\r\n"; } }
     bool px = NetProxyActive();
-    r += px ? L"Proxy: " + std::wstring(s.proxyType == 1 ? L"SOCKS5 " : L"HTTP ") + s.proxyHost + L":" + std::to_wstring(s.proxyPort) + (s.proxyStrict ? L" (strict: UDP, DHT, uTP, LSD and incoming connections are disabled)" : L" (non-strict: UDP features still use the direct route)") + L"\r\n" : L"Proxy: none\r\n";
+    r += px ? L"Proxy: " + std::wstring(s.proxyType == 1 ? L"SOCKS5 " : L"HTTP ") + s.proxyHost + L":" + std::to_wstring(s.proxyPort) + (s.proxyStrict ? L" (strict: nothing uses the direct route; the DHT works only if the proxy relays UDP)" : L" (non-strict: without UDP support in the proxy, the DHT uses the direct route; incoming connections do too)") + L"\r\n" : L"Proxy: none\r\n";
     // the three paths a torrent client can leave your PC by
     bytes direct, via; std::wstring e1, e2; const char* url = "http://api.ipify.org/";
     bool okD = false;

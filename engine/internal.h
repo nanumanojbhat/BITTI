@@ -407,6 +407,8 @@ bool NetBindLocal(SOCKET s, bool v6); void NetListenAddr4(sockaddr_in& sa); bool
 bool NetProxyEndpoint(sockaddr_storage& sa, int& len, bool& is6);
 void NetProxyUdpTick(); bool NetProxyUdpReady(sockaddr_storage& relay, int& len); void NetProxyUdpWrap(const Addr& dst, const char* d, int n, bytes& out); int NetProxyUdpParse(char* buf, int n, Addr& from); // SOCKS5 UDP ASSOCIATE
 bool NetDohFallbackOn(); // DoH-by-IP fallback permitted
+int NetLookup(const char* host, const char* port, const struct addrinfo* hints, struct addrinfo** res); // getaddrinfo, then DoH on Windows
+bool NetHostile(); // a VPN binding or proxy is configured
 void ProxyBegin(Peer* p); int ProxyFeed(Peer* p, const char* d, int n); int ProxyFeedRest(Peer* p);
 SOCKET NetConnectHost(const std::string& host, int port, int timeoutMs, std::wstring& err, bool viaProxy);
 bool NetHttpGet(const std::string& url, bytes& body, std::wstring& err, int timeoutMs, const std::string& method, const std::string& post, const std::string& hdrs, size_t maxBody, int* status);

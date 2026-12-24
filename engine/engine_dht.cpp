@@ -108,7 +108,7 @@ static DWORD WINAPI ResolveHostThread(LPVOID arg) {
     std::vector<Addr> found;
     for (int fam = 0; fam < (g_resolve6 ? 2 : 1); fam++) { // A records, then AAAA when this phone has IPv6 (few routers publish AAAA; that is fine, v6 contacts also arrive in `nodes6` answers)
         addrinfo hints = {}, *res = nullptr; hints.ai_family = fam ? AF_INET6 : AF_INET; hints.ai_socktype = SOCK_DGRAM;
-        if (getaddrinfo(h[0], h[1], &hints, &res) == 0) { for (addrinfo* p = res; p; p = p->ai_next) found.push_back(fam ? Addr::From6(*(sockaddr_in6*)p->ai_addr) : Addr::From(*(sockaddr_in*)p->ai_addr)); freeaddrinfo(res); }
+        if (NetLookup(h[0], h[1], &hints, &res) == 0) { for (addrinfo* p = res; p; p = p->ai_next) found.push_back(fam ? Addr::From6(*(sockaddr_in6*)p->ai_addr) : Addr::From(*(sockaddr_in*)p->ai_addr)); freeaddrinfo(res); }
     }
     { Lock l; if (!found.empty()) { g_dnsBootOk = true; for (auto& a : found) AddBootstrap(a); g_bootResolved = true; } if (--g_resolvers == 0) g_resolving = false; }
     return 0;

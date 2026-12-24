@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.8 (24 December 2026)
+**New**
+- The DHT works through a SOCKS5 proxy, if the proxy relays UDP. In strict mode it used to be switched off; now its traffic goes through the proxy, with no open port and no name lookup beside it. If the proxy stops relaying, the DHT stops too: in strict mode nothing falls back to the normal line. Outside strict mode, a proxy without UDP support still means a direct DHT, as before.
+- Windows: when a tracker or DHT name cannot be looked up, BITTI asks Cloudflare or Google over an encrypted connection, as the Android app already could. Never used with a VPN adapter, a proxy or Offline mode.
+
+**Better**
+- With a VPN adapter or a proxy set, BITTI offers peers the encrypted handshake first. Peers that only speak plain are still accepted.
+- Local peer discovery stays off whenever a proxy is set. Outside strict mode its local broadcast went around the proxy.
+
+**Unchanged with a proxy**: UDP trackers are skipped, and peers are reached over TCP, not uTP.
+
 ## 2.1.7 (23 December 2026)
 - The Windows setup carries BITTI packed again, the way 2.1.5 did. Microsoft Defender's machine-learning check flagged the unpacked 2.1.6 setup (a false alarm, `Wacatac.B!ml`); the packed form it had passed. The download is about 3 MB again.
 - Every release is now shown to about 70 antivirus engines before it is published, and a build that Defender flags is held back automatically.

@@ -44,7 +44,38 @@ def world(root):  # runs in the "world" namespace: SOCKS5 + HTTP CONNECT proxies
                     if 2 in m:
                         s.sendall(b"\x05\x02"); self.n(1); u = self.n(self.n(1)[0]).decode(); w = self.n(self.n(1)[0]).decode(); user = u + ":" + w; s.sendall(b"\x01\x00")
                     else: s.sendall(b"\x05\x00")
-                    self.n(3); at = self.n(1)[0]; host = socket.inet_ntoa(self.n(4)) if at == 1 else self.n(self.n(1)[0]).decode() if at == 3 else socket.inet_ntop(socket.AF_INET6, self.n(16)); port = struct.unpack(">H", self.n(2))[0]; plog.write("socks %s %s:%d\n" % (user, host, port))
+                    vcr = self.n(3); cmd = vcr[1]; at = self.n(1)[0]; host = socket.inet_ntoa(self.n(4)) if at == 1 else self.n(self.n(1)[0]).decode() if at == 3 else socket.inet_ntop(socket.AF_INET6, self.n(16)); port = struct.unpack(">H", self.n(2))[0]
+                    if cmd == 3 and os.path.exists(root + "/no-udp"): s.sendall(b"\x05\x07\x00\x01" + bytes(6)); return  # command not supported
+                    if cmd == 3:  # UDP ASSOCIATE: bind a relay socket, then forward wrapped datagrams both ways until the control connection closes
+                        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); udp.bind(("0.0.0.0", 0)); myip = s.getsockname()[0]; plog.write("udp %s associate %d\n" % (user, udp.getsockname()[1]))
+                        s.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(myip) + struct.pack(">H", udp.getsockname()[1]))
+                        cli = [None]
+                        def relay():
+                            while True:
+                                try: d, a = udp.recvfrom(65536)
+                                except OSError: break
+                                if cli[0] is None or a == cli[0]:
+                                    cli[0] = a
+                                    if len(d) < 10 or d[0:3] != b"\x00\x00\x00": continue
+                                    ty = d[3]
+                                    if ty == 1: dst = socket.inet_ntoa(d[4:8]); dp = struct.unpack(">H", d[8:10])[0]; pay = d[10:]
+                                    elif ty == 4: dst = socket.inet_ntop(socket.AF_INET6, d[4:20]); dp = struct.unpack(">H", d[20:22])[0]; pay = d[22:]
+                                    else: continue
+                                    plog.write("udp %s %s:%d\n" % (user, dst, dp))
+                                    try: udp.sendto(pay, (dst, dp))
+                                    except OSError: pass
+                                elif cli[0]:  # a reply from a peer: wrap it back to the client
+                                    try: udp.sendto(b"\x00\x00\x00\x01" + socket.inet_aton(a[0]) + struct.pack(">H", a[1]) + d, cli[0])
+                                    except OSError: pass
+                        threading.Thread(target=relay, daemon=True).start()
+                        s.settimeout(0.1)
+                        while not os.path.exists(root + "/no-udp"):
+                            try:
+                                if not s.recv(1): break
+                            except socket.timeout: pass
+                            except OSError: break
+                        udp.close(); return
+                    plog.write("socks %s %s:%d\n" % (user, host, port))
                     up = socket.create_connection((host if host != "tracker.test" else "10.77.0.1", port), 5); s.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
                 else:
                     h = f
@@ -54,6 +85,12 @@ def world(root):  # runs in the "world" namespace: SOCKS5 + HTTP CONNECT proxies
             except (OSError, ValueError): pass
     class W(socketserver.StreamRequestHandler):
         def handle(self): r = self.rfile.readline(); plog.write("web %s %s\n" % (self.client_address[0], r.split()[1].decode()[:200] if r else "")); self.wfile.write(b"HTTP/1.0 200 OK\r\n\r\nd8:intervali60e5:peers0:e")
+    def router():  # one of BITTI's built-in DHT routers lives in here and answers every query
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(("67.215.246.10", 6881))
+        while True:
+            d, a = u.recvfrom(4096); i = d.rfind(b"1:t"); n = int(d[i + 3:d.index(b":", i + 3)]); k = d.index(b":", i + 3) + 1
+            u.sendto(b"d1:rd2:id20:" + b"R" * 20 + b"5:nodes0:e1:t%d:" % n + d[k:k + n] + b"1:y1:re", a)
+    threading.Thread(target=router, daemon=True).start()
     class T(socketserver.ThreadingTCPServer): allow_reuse_address = True; daemon_threads = True
     threading.Thread(target=sniff, daemon=True).start(); threading.Thread(target=T(("0.0.0.0", 1080), P).serve_forever, daemon=True).start(); threading.Thread(target=T(("0.0.0.0", 8000), W).serve_forever, daemon=True).start()
     print("up", flush=True); sys.stdin.read()
@@ -96,7 +133,7 @@ def vpn_down(name="tun0"): sh("ip link del %s; ip route replace default via 10.9
 def t(d, i): return next(x for x in d.call("torrents.list") if x["id"] == i)
 
 try:
-    sh("ip link set lo up; ip link add w0 type veth peer name w0p; ip link set w0p netns bt_world; ip addr add 10.9.0.2/24 dev w0; ip link set w0 up; ip route add default via 10.9.0.1; %s ip link set lo up; %s ip addr add 10.9.0.1/24 dev w0p; %s ip link set w0p up; %s ip addr add 10.77.0.1/32 dev lo" % (W, W, W, W))
+    sh("ip link set lo up; ip link add w0 type veth peer name w0p; ip link set w0p netns bt_world; ip addr add 10.9.0.2/24 dev w0; ip link set w0 up; ip route add default via 10.9.0.1; %s ip link set lo up; %s ip addr add 10.9.0.1/24 dev w0p; %s ip link set w0p up; %s ip addr add 10.77.0.1/32 dev lo; %s ip addr add 67.215.246.10/32 dev lo" % (W, W, W, W, W))
     wp = subprocess.Popen(W.split() + [sys.executable, os.path.abspath(__file__), "--world", ROOT], stdin=subprocess.PIPE, stdout=subprocess.PIPE); wp.stdout.readline()
     tor, data = make("Clip", 240); os.makedirs(ROOT + "/seed"); open(ROOT + "/seed/Clip", "wb").write(data); os.makedirs(ROOT + "/sd")
     # the peer in "world" is a BITTI too; its control port is only reachable in there, so it is driven through a tiny helper
@@ -139,11 +176,28 @@ try:
     def fresh(kind, **k):
         for x in P.call("torrents.list"): P.call("torrents.remove", {"id": x["id"], "deleteFiles": True})
         time.sleep(1.5); P.call("settings.set", dict({"proxyType": kind, "proxyHost": "10.9.0.1", "proxyPort": 1080, "proxyUser": "", "proxyPass": "", "proxyStrict": True}, **k)); time.sleep(1); a = time.time(); r = P.call("torrents.add", {"torrentBase64": tor, "paused": False}); n = r["id"] if isinstance(r, dict) else r; P.call("torrents.addPeer", {"id": n, "addr": "10.77.0.1:23001"}); return a, n
+    def relays(): return {l.split()[3] for l in proxylog().splitlines() if " associate " in l}  # the UDP ports the proxy handed out
     def direct(since): return [l for l in wire(since) if l[4] != "2" and not  # 2 = IGMP: the kernel saying it left the local-discovery group, no BITTI data
-                                       (l[4] == "6" and l[5] == "1080")]
+                               (l[3] == "10.9.0.1" and (l[4] == "6" and l[5] == "1080" or l[4] == "17" and l[5] in relays()))]
     a, n = fresh(1, proxyUser="boss", proxyPass="s3cret"); check("SOCKS5: download completes", wait(lambda: t(P, n)["progress"] == 1), t(P, n)); check("SOCKS5: user and password are used", "socks boss:s3cret 10.77.0.1:23001" in proxylog(), proxylog()[-300:]); check("SOCKS5: the tracker is asked through it", "socks boss:s3cret 10.77.0.1:8000" in proxylog()); check("SOCKS5: nothing goes around the proxy", not direct(a), direct(a)[:5])
     g = P.call("settings.get"); check("the password is never sent back to the app", "s3cret" not in json.dumps(g) and g["proxyPassSet"])
     a, n = fresh(2); check("HTTP proxy: download completes", wait(lambda: t(P, n)["progress"] == 1), t(P, n)); check("HTTP proxy: nothing goes around it", "http 10.77.0.1:23001" in proxylog() and not direct(a), direct(a)[:5])
+
+    # ---- the DHT through SOCKS5 UDP ASSOCIATE, in strict mode
+    dht = lambda: P.call("session.stats")["dht"]
+    def listening(): return [l for l in sh("ss -Hltnup").splitlines() if "bittid" in l and "127.0.0.1:" not in l and not l.startswith("udp")]
+    a, n = fresh(1, proxyUser="boss", proxyPass="s3cret", dht=True, utp=True); r0 = dht()["responses"]
+    check("DHT over SOCKS5: queries reach the router through the proxy", wait(lambda: "udp boss:s3cret 67.215.246.10:6881" in proxylog(), 25), proxylog()[-300:])
+    check("DHT over SOCKS5: the answers come back", wait(lambda: dht()["responses"] > r0, 25), dht())
+    check("DHT over SOCKS5: the download still completes", wait(lambda: t(P, n)["progress"] == 1), t(P, n))
+    check("DHT over SOCKS5: no port is open to the outside", not listening(), listening())
+    check("DHT over SOCKS5: nothing goes around the proxy, no name lookups either", not direct(a), direct(a)[:5])
+    b = time.time(); open(ROOT + "/no-udp", "w").close(); time.sleep(12)
+    check("proxy stops relaying UDP: nothing falls back to the normal line", not direct(b), direct(b)[:5]); check("proxy stops relaying UDP: the UDP socket is closed", "bittid" not in sh("ss -Huanp"), sh("ss -Huanp"))
+    os.remove(ROOT + "/no-udp"); r1 = dht()["responses"]; check("proxy relays again: the DHT comes back by itself", wait(lambda: dht()["responses"] > r1, 60), dht()); check("still nothing around the proxy", not direct(a), direct(a)[:5])
+    # the same detector must be able to see a leak: without a proxy the DHT does use the normal line
+    c = time.time(); P.call("settings.set", {"proxyType": 0}); check("control: with the proxy off, direct DHT traffic is seen", wait(lambda: [l for l in direct(c) if l[3] == "67.215.246.10"], 25))
+    P.call("settings.set", {"proxyType": 2}); time.sleep(3)
 
     # ---- a magnet nobody has: which web servers does BITTI ask? The proxy sees every host name. Old settings and the magnet itself both point to the cache that was taken over.
     P.call("settings.set", {"metadataCache": True}); r = P.call("torrents.add", {"paused": False, "uri": "magnet:?xt=urn:btih:" + "ab" * 20 + "&xs=http%3A%2F%2Ftracker.test%3A8000%2Fown.torrent&xs=http%3A%2F%2Fitorrents.org%2Ftorrent%2FAB.torrent"}); time.sleep(24)

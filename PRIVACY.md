@@ -2,7 +2,7 @@
 
 BITTI collects no telemetry, no analytics and no crash reports. It has no account, no advertising code and no server of its own. Nothing about you or your torrents is sent to the developer.
 
-A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.7, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
+A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.8, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
 
 ## BITTI's own requests
 **Offline mode** (Windows: Settings, Connection. Android: Settings, Privacy & Security) stops all of these.
@@ -12,7 +12,7 @@ A torrent program still has to talk to other computers. This is every connection
 | Update check | GitHub | Once a day, and when you press the button | Your IP address and that BITTI asked | Yes. Copies from the Microsoft Store never ask |
 | Update download | GitHub | Only when you agree to an update | Your IP address | Yes, you choose |
 | Tracker lists | GitHub (this project, ngosang, XIU2), jsDelivr as a reserve, cf.trackerslist.com, newtrackon.com | At start and every 12 hours | Your IP address. Not your torrents | Offline mode |
-| Public DNS (Android only) | Cloudflare, Google, Quad9 | The phone's own DNS is slow or fails | Your IP address and the name being looked up, usually a tracker | Yes. Never used with VPN lock or a proxy |
+| Public DNS | Cloudflare, Google; on Android also Quad9 | The normal DNS fails (on Android also when it is slow) | Your IP address and the name being looked up, usually a tracker | Yes. Never used with VPN lock, a chosen VPN adapter or a proxy |
 
 A magnet link's file list comes from peers. BITTI asks no public torrent cache for it. Up to version 2.1.2 there was one, itorrents.org, on by default on Android; it was taken over by attackers in 2026 and has been removed.
 
