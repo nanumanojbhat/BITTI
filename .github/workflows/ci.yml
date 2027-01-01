@@ -74,9 +74,10 @@ jobs:
       - name: Fuzz the parsers and a whole peer conversation (short, from the seed corpus)
         run: |
           sudo apt-get install -y -q clang $(apt-cache search libclang-rt | grep -oE '^libclang-rt-[0-9]+-dev' | sort -V | tail -1)
-          python3 tests/fuzz/seeds.py tests/fuzz/corpus
+          C="$PWD/tests/fuzz/corpus"   # absolute: the fuzzer chdir()s into a scratch dir on its first input
+          python3 tests/fuzz/seeds.py "$C"
           MBED_DIR=/tmp/rtc-linux bash tests/fuzz/build.sh
-          for f in parse peer; do ASAN_OPTIONS=detect_leaks=0 build/fuzz/$f -max_total_time=45 -max_len=16384 -rss_limit_mb=3000 tests/fuzz/corpus/$f; done
+          for f in parse peer; do ASAN_OPTIONS=detect_leaks=0 build/fuzz/$f -max_total_time=45 -max_len=16384 -rss_limit_mb=3000 "$C/$f"; done
       - name: Anything the sanitizers saw
         if: always()
         run: if [ -n "$(ls -A /tmp/san)" ]; then sudo cat /tmp/san/*; exit 1; fi
