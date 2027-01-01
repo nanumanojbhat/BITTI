@@ -393,7 +393,7 @@ static uint32_t GuessGateway() {
 }
 #endif
 std::wstring g_natpmpStatus;
-static volatile int g_natpmpPort = 0;
+static std::atomic<int> g_natpmpPort{0};
 // one request with RFC retry schedule (250 ms doubling, up to 9 tries); returns response length
 static int NatPmpRequest(SOCKET s, const sockaddr_in& gw, const bytes& req, char* resp, int maxTries) {
     for (int k = 0; k < maxTries && g_running; k++) {

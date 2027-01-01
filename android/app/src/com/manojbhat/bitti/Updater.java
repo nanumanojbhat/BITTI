@@ -117,7 +117,7 @@ final class Updater {
             org.json.JSONObject o = new org.json.JSONObject(json);
             String ver = o.optString("version", ""); org.json.JSONObject and = o.optJSONObject("android");
             if (ver.length() == 0 || and == null) { info(a, "Update check failed", "The manifest has no Android entry."); return; }
-            final String apk = and.optString("url", ""), sha = and.optString("sha256", "").toLowerCase();
+            final String apk = and.optString("url", ""), sha = and.optString("sha256", "").toLowerCase(java.util.Locale.ROOT);
             if (!apk.startsWith("https://") || sha.length() != 64) { info(a, "Update check failed", "The manifest entry is incomplete (needs an https url and a 64-character sha256)."); return; }
             String cur = HomeSettings.versionName(a);
             if (!newer(ver, cur)) { info(a, "BITTI is up to date", "Installed " + cur + ", latest " + ver + "."); return; }

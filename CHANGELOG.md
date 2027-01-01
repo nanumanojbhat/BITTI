@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.9 (1 January 2027)
+A security-hardening release for Windows and Android, from a full audit of the code that reads data off the network.
+
+**Fixed**
+- A remote peer could crash BITTI with a single malformed message (an out-of-range "don't have" piece number). Fixed, with a test.
+- A peer could make BITTI hold unbounded memory by asking for data and never reading the answers, and a flood of metadata or hash requests could do the same. The amount BITTI buffers for one peer is now capped, and a peer that will not drain it is dropped.
+- A malformed DHT packet could read past the end of a buffer. The query is now rejected.
+- Session keys, the remote-control key and DHT tokens are now drawn from the operating system's secure random generator, not an internal one.
+- A peer could no longer hand BITTI tracker addresses inside the home network or on the same PC; such addresses are ignored.
+- On Windows, BITTI's local control port is now opened exclusively, so another program cannot bind the same port.
+- Several values shared between threads are now accessed safely (found with a thread-race checker).
+- Hash answers for v2 torrents are served from a cached tree, so a peer cannot make BITTI rebuild it for every request.
+
+No new features, and nothing changes in day-to-day use.
+
 ## 2.1.8 (24 December 2026)
 **Android only for now.** Windows stays on 2.1.5, because Microsoft Defender flags the new setup (`Wacatac.B!ml`, a machine-learning guess we believe is wrong). It follows once the setup is signed by a publisher Windows knows.
 

@@ -54,6 +54,6 @@ Android: from 2027 Google plans to ask for developer verification in every count
 
 ## Making a release
 ```bash
-KEYS=/secure/keys VERSION=2.1.8 BUILD_TOOLS=/path/to/build-tools tools/sign-release.sh
+KEYS=/secure/keys VERSION=2.1.9 BUILD_TOOLS=/path/to/build-tools tools/sign-release.sh
 ```
 The private keys (`bitti-release.p12` + `release.pass`, `bitti-codesign.key`, `bitti-release-ed25519`, the GPG secret key) are never committed. Keep an offline copy: losing the APK key means users must uninstall before they can install a build signed with a new key.

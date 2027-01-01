@@ -67,6 +67,14 @@ jobs:
       - run: sudo --preserve-env=ASAN_OPTIONS,UBSAN_OPTIONS python3 tests/engine/test_swarm.py build/linux/bittid
       - run: python3 tests/engine/test_daemon.py build/linux/bittid
       - run: python3 tests/engine/test_restart.py build/linux/bittid 60
+      - name: A hostile peer and a hostile DHT node
+        run: python3 tests/engine/test_hostile.py build/linux/bittid
+      - name: Fuzz the parsers and a whole peer conversation (short, from the seed corpus)
+        run: |
+          sudo apt-get install -y -q clang $(apt-cache search libclang-rt | grep -oE '^libclang-rt-[0-9]+-dev' | sort -V | tail -1)
+          python3 tests/fuzz/seeds.py tests/fuzz/corpus
+          MBED_DIR=/tmp/rtc-linux bash tests/fuzz/build.sh
+          for f in parse peer; do ASAN_OPTIONS=detect_leaks=0 build/fuzz/$f -max_total_time=45 -max_len=16384 -rss_limit_mb=3000 tests/fuzz/corpus/$f; done
       - name: Anything the sanitizers saw
         if: always()
         run: if [ -n "$(ls -A /tmp/san)" ]; then sudo cat /tmp/san/*; exit 1; fi

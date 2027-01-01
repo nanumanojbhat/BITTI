@@ -528,7 +528,12 @@ static bool SrvStart(int port, bool lan) {
     if (!g_srvCsInit) { InitializeCriticalSection(&g_srvCs); g_srvCsInit = true; }
     if (g_srvRun) return true;
     SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); if (s == INVALID_SOCKET) { g_lastErr = "socket failed"; return false; }
-    int on = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (char*)&on, sizeof on);
+    int on = 1;
+#ifdef _WIN32
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&on, sizeof on); // on Windows SO_REUSEADDR would let another program listen on our port too
+#else
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (char*)&on, sizeof on);
+#endif
     sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons((u_short)port); a.sin_addr.s_addr = lan ? htonl(INADDR_ANY) : htonl(INADDR_LOOPBACK);
     if (bind(s, (sockaddr*)&a, sizeof a) != 0 || listen(s, 32) != 0) { closesocket(s); g_lastErr = "cannot listen on port " + std::to_string(port); return false; }
     socklen_t al = sizeof a; getsockname(s, (sockaddr*)&a, &al); g_srvPort = ntohs(a.sin_port); g_srv = s;

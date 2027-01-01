@@ -31,6 +31,7 @@
 #include <set>
 #include <random>
 #include <atomic>
+#include "util.h"
 #include <algorithm>
 
 // ---- shared counters (see DnsStatsT in internal.h; internal.h is not included here to keep this file free of the engine headers)
@@ -119,8 +120,7 @@ std::atomic<bool> g_fallback{true};
 bool FallbackEnabled() { const char* e = getenv("BITTI_DNS_FALLBACK"); return g_fallback && !(e && e[0] == '0'); }
 
 Res ResolveLive(const std::string& name, bool want6) {
-    Res out; static std::mt19937 rng((unsigned)time(nullptr) ^ (unsigned)getpid()); static pthread_mutex_t rm = PTHREAD_MUTEX_INITIALIZER;
-    uint16_t idA, id6; pthread_mutex_lock(&rm); idA = (uint16_t)rng(); id6 = (uint16_t)rng(); pthread_mutex_unlock(&rm); if (id6 == idA) id6 ^= 0x5555;
+    Res out; uint16_t idA = (uint16_t)Rand32(), id6 = (uint16_t)Rand32(); if (id6 == idA) id6 ^= 0x5555; // not guessable: a forged answer must match it
     std::string qA, q6; if (!BuildQ(name, 1, idA, qA)) return out; if (want6) BuildQ(name, 28, id6, q6);
     std::vector<Srv> srv; std::set<std::string> seen; bool sawProxy = false;
     for (auto& s : EnvServers()) { Srv v; v.kind = 0; v.maxSends = 4; v.interval = 800; if (MakeAddr(s, v.ss, v.sl) && seen.insert(s).second) { v.fd = socket(v.ss.ss_family, SOCK_DGRAM, 0); if (v.fd >= 0) { srv.push_back(v); sawProxy = true; } } }

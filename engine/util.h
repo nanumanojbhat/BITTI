@@ -4,8 +4,11 @@
 #pragma once
 #ifdef _WIN32
 #include <windows.h>
+#include <ntsecapi.h> // RtlGenRandom (advapi32)
 #else
 #include <algorithm>
+#include <cerrno>
+#include <sys/random.h>
 #include "winshim.h"
 #endif
 #include <string>
@@ -14,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 
 typedef std::string bytes;
 
@@ -215,12 +219,20 @@ static inline std::string UrlDecode(const std::string& s) {
 }
 
 // ---------------------------------------------------------------- random
-static inline uint32_t Rand32() {
-    static uint64_t st = 0;
-    if (!st) { LARGE_INTEGER q; QueryPerformanceCounter(&q); st = (uint64_t)q.QuadPart ^ ((uint64_t)GetCurrentProcessId() << 32) ^ GetTickCount64() ^ 0x9E3779B97F4A7C15ULL; }
-    st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (uint32_t)(st >> 11);
+// From the operating system's generator only: session keys, the API key and DHT tokens are made of it. No state of our own, so any thread may call it.
+static inline void OsRandom(void* p, size_t n) {
+    uint8_t* o = (uint8_t*)p;
+#ifdef _WIN32
+    if (RtlGenRandom(o, (ULONG)n)) return;
+#else
+    while (n) { ssize_t k = getrandom(o, n, 0); if (k > 0) { o += k; n -= (size_t)k; } else if (errno != EINTR) break; }
+    if (!n) return;
+    if (FILE* f = fopen("/dev/urandom", "rb")) { size_t k = fread(o, 1, n, f); fclose(f); if (k == n) return; } // kernels before 3.17 (Android 5 and 6)
+#endif
+    abort(); // never go on with guessable keys
 }
-static inline bytes RandBytes(int n) { bytes b; for (int i = 0; i < n; i++) b += (char)(Rand32() & 0xFF); return b; }
+static inline uint32_t Rand32() { uint32_t v; OsRandom(&v, sizeof v); return v; }
+static inline bytes RandBytes(int n) { bytes b((size_t)n, 0); if (n > 0) OsRandom(&b[0], b.size()); return b; }
 
 // ---------------------------------------------------------------- big-endian
 static inline uint32_t RdU32(const void* p) { const uint8_t* b = (const uint8_t*)p; return (uint32_t)b[0]<<24 | (uint32_t)b[1]<<16 | (uint32_t)b[2]<<8 | b[3]; }

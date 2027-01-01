@@ -66,7 +66,7 @@ struct WfRes { int id = 0; std::wstring status; int scan = 0 /*0 skipped, 1 clea
 
 static CRITICAL_SECTION g_fcs; static bool g_finit = false;
 static std::deque<WfJob> g_jobs; static std::deque<WfRes> g_results; static std::wstring g_progress; static int g_runningId = 0;
-static HANDLE g_worker = nullptr; static volatile bool g_workerStop = false;
+static HANDLE g_worker = nullptr; static std::atomic<bool> g_workerStop{false};
 static void FInit() { if (!g_finit) { InitializeCriticalSection(&g_fcs); g_finit = true; } }
 
 static std::map<std::string, std::wstring> g_vault; // info-hash hex -> final folder (persisted)

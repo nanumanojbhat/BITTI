@@ -28,7 +28,7 @@ public final class CrashActivity extends Activity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
         int p = (int) (16 * d); root.setPadding(p, (int) (40 * d), p, p);
         TextView h = new TextView(this); h.setText("BITTI stopped unexpectedly"); h.setTextColor(0xFFF2F4F8); h.setTextSize(20); h.setTypeface(Typeface.DEFAULT_BOLD); root.addView(h);
-        TextView s = new TextView(this); s.setText("Copy this report and send it to the developer."); s.setTextColor(0xFF9AA3B2); s.setTextSize(13); s.setPadding(0, (int) (6 * d), 0, (int) (10 * d)); root.addView(s);
+        TextView s = new TextView(this); s.setText("Copy it, or Share to send it to the developer. Addresses and file names are removed when you share."); s.setTextColor(0xFF9AA3B2); s.setTextSize(13); s.setPadding(0, (int) (6 * d), 0, (int) (10 * d)); root.addView(s);
         LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         Button copy = new Button(this); copy.setText("Copy"); Button share = new Button(this); share.setText("Share"); Button again = new Button(this); again.setText("Reopen");
         row.addView(copy); row.addView(share); row.addView(again); root.addView(row);
@@ -38,7 +38,7 @@ public final class CrashActivity extends Activity {
         copy.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("BITTI crash", txt)); Toast.makeText(CrashActivity.this, "Copied", Toast.LENGTH_SHORT).show(); } });
         share.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt); startActivity(Intent.createChooser(i, "Share crash report")); } });
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Report.body("crash", txt)); startActivity(Intent.createChooser(i, "Share crash report")); } });
         again.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName()); if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); } });
     }

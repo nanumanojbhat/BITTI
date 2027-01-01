@@ -460,67 +460,6 @@ final class HomeAddSheet {
         }
     }
 
-    private void flow(Item it) {
-        try {
-            if (!a.waitReady()) { failUi("Engine not ready", "The engine is still starting. Try again in a moment."); return; }
-            if (it.hash != null && inList(it.hash)) { dup(it.name); return; }
-            JSONObject p = new JSONObject().put("paused", true);
-            if (it.uri != null) p.put("uri", it.uri); else p.put("torrentBase64", Base64.encodeToString(it.data, Base64.NO_WRAP));
-            long t0 = System.currentTimeMillis() / 1000;
-            Object r = Rpc.call("torrents.add", p, 60000);
-            int nid = r instanceof JSONObject ? ((JSONObject) r).optInt("id", -1) : -1;
-            if (nid < 0) { failUi("Could not add", "The engine did not return a torrent."); return; }
-            JSONObject row = rowOf(nid);
-            long added = row == null ? 0 : row.optLong("addedTime", 0);
-            if (added > 0 && added < t0 - 3) { dup(row.optString("name", it.name)); return; } // the engine returned an existing torrent
-            id = nid; owned = true; LIVE.add(nid);
-            torrentHash = row != null && row.optString("hash").length() > 0 ? row.optString("hash") : it.hash == null ? "" : it.hash;
-            orphanPut(a, nid, torrentHash, t0);
-            torrentName = row != null && row.optString("name").length() > 0 ? row.optString("name") : it.name == null ? "" : it.name;
-            if (cancelled) { removeOwned(); return; }
-
-            JSONArray fs = filesOf(nid);
-            int ioFails = 0;
-            if (fs == null || fs.length() == 0) {
-                try { Rpc.call("torrents.setForceStart", Rpc.id(nid).put("on", true)); forced = true; } catch (Throwable ignored) { }
-                post(new Runnable() { public void run() { if (stage == ST_FETCH && fetchTitle != null) fetchTitle.setText("Fetching file list"); } });
-                long begin = System.currentTimeMillis();
-                while (!cancelled) {
-                    try { Thread.sleep(500); } catch (InterruptedException e) { break; }
-                    try { fs = filesOf(nid); ioFails = 0; } catch (Rpc.RpcError e) { fs = null; ioFails = 0; } catch (Throwable e) { fs = null; ioFails++; }
-                    if (fs != null && fs.length() > 0) break;
-                    if (ioFails > 12) { failUi("Could not add", "Lost contact with the engine."); return; }
-                    JSONObject live = BittiService.find(nid);
-                    long secs = (System.currentTimeMillis() - begin) / 1000;
-                    int peers = live == null ? 0 : live.optInt("peers", 0), seeds = live == null ? 0 : live.optInt("seeds", 0);
-                    String sub = secs + " s  ·  " + peers + (peers == 1 ? " peer" : " peers") + ", " + seeds + (seeds == 1 ? " seed" : " seeds");
-                    if (secs >= 60) sub += "\nStill looking. A magnet link needs at least one peer that has the file list.";
-                    fetchStatus("Fetching file list", sub);
-                }
-            }
-            if (cancelled) { removeOwned(); return; }
-            // Hold the torrent again before the user decides: no data should flow until Start.
-            if (forced) { try { Rpc.call("torrents.setForceStart", Rpc.id(nid).put("on", false)); } catch (Throwable ignored) { } forced = false; }
-            try { Rpc.call("torrents.pause", Rpc.id(nid)); } catch (Throwable ignored) { }
-            JSONObject row2 = rowOf(nid);
-            if (row2 != null) {
-                if (row2.optString("name").length() > 0) torrentName = row2.optString("name");
-                if (row2.optString("hash").length() > 0 && !row2.optString("hash").equalsIgnoreCase(torrentHash)) { torrentHash = row2.optString("hash"); orphanPut(a, nid, torrentHash, t0); }
-            }
-            final DetFilesPage.Model m = DetFilesPage.build(fs);
-            if (m.fileRows.isEmpty()) { removeOwned(); failUi("Nothing to download", "This torrent has no files."); return; }
-            post(new Runnable() { public void run() {
-                if (cancelled || h == null || !h.isShowing()) return;
-                model = m; showReview();
-            } });
-        } catch (Rpc.RpcError e) {
-            failUi("Could not add", e.getMessage() == null ? "The engine refused this link." : e.getMessage());
-            if (owned) removeOwned();
-        } catch (Throwable e) {
-            failUi("Could not add", MainActivity.errText(e));
-            if (owned) removeOwned();
-        }
-    }
 
     private void dup(final String name) {
         post(new Runnable() { public void run() {

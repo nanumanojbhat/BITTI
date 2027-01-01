@@ -561,7 +561,6 @@ public class DetailsActivity extends Activity implements DetHost {
             } catch (final Throwable t) { ui(new Runnable() { public void run() { snack(DetUi.errMsg(t), true); } }); }
         } });
     }
-    private AlertDialog.Builder dlg() { return new AlertDialog.Builder(this, Theme.dialogTheme()); }
 
     // ------------------------------------------------------------------ UI construction
     private void applyCollapse(boolean animate) {

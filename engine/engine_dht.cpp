@@ -26,12 +26,12 @@ static std::map<uint16_t, Pending> g_pendingQ;
 static std::vector<Lookup> g_lookups;
 static uint16_t g_tidSeq = 1;
 static std::vector<Addr> g_bootstrap;
-static volatile bool g_bootResolved = false, g_resolve6 = false;
+static std::atomic<bool> g_bootResolved{false}, g_resolve6{false};
 static u64 g_lastBoot = 0, g_lastBoot6 = 0, g_lastRefresh = 0, g_lastSecret = 0;
 static bytes g_secret, g_oldSecret;
-static volatile bool g_resolving = false; static u64 g_lastResolve = 0;
+static std::atomic<bool> g_resolving{false}; static u64 g_lastResolve = 0;
 static std::map<bytes, std::vector<std::pair<Addr, u64>>> g_store; // peers announced to us
-static int64_t g_scrapes = 0; static uint32_t g_voteSeq = 0;
+static int64_t g_scrapes = 0;
 
 static bytes Xor(const bytes& a, const bytes& b) { bytes o(20, 0); for (int i = 0; i < 20; i++) o[i] = a[i] ^ b[i]; return o; }
 static bytes MakeToken(const Addr& a, const bytes& secret) { bytes s = secret; PutU32(s, a.ip); return Sha1Of(s.data(), s.size()).substr(0, 8); }
@@ -93,7 +93,7 @@ static void Vote(const bytes& ip, uint32_t voter) {
     g_extIp[fam] = ip;
     if (TuneInt("dhtBep42", 1, 0, 1)) { g_nid[fam] = Bep42Id(ip); if (fam == 0 && g_extIp[1].empty()) g_nid[1] = g_nid[0]; RecountBuckets(); fprintf(stderr, "[dht] external %s address confirmed, node id derived (BEP 42)\n", fam ? "IPv6" : "IPv4"); }
 }
-void DhtVoteExternalIp(const bytes& ip) { Vote(ip, 0x80000000u | (++g_voteSeq)); } // BEP 10 yourip: every message counts as a distinct voter, so it only matters together with the DHT's own votes
+void DhtVoteExternalIp(const bytes& ip, uint32_t voter) { Vote(ip, voter); } // BEP 10 yourip: one vote per peer address, however often it says it
 
 // Public DHT routers. The host names are resolved (in parallel, on worker threads); the addresses below are the fallback that makes bootstrap work even with
 // no DNS at all (UNVERIFIED: they were the routers' addresses when this was written and can go stale; the saved routing table dht.dat is the primary way back in).
@@ -101,7 +101,7 @@ static const char* const kBootHosts[][2] = { {"router.bittorrent.com", "6881"}, 
                                              {"dht.aelitis.com", "6881"}, {"router.bitcomet.com", "6881"}, {"dht.anacrolix.link", "42069"},
                                              {"router.silotis.us", "6881"}, {"router.bittorrent.cloud", "42069"}, {"router.bt.ouinet.work", "6881"}, {nullptr, nullptr} };
 static const char* const kBootIps[] = { "67.215.246.10:6881", "82.221.103.244:6881", "87.98.162.88:6881", "212.129.33.59:6881", nullptr };
-static std::atomic<int> g_resolvers{0}; static volatile bool g_dnsBootOk = false;
+static std::atomic<int> g_resolvers{0}; static std::atomic<bool> g_dnsBootOk{false};
 static void AddBootstrap(const Addr& a) { if (!a.valid() || g_bootstrap.size() >= 60) return; for (auto& b : g_bootstrap) if (b == a) return; g_bootstrap.push_back(a); }
 static DWORD WINAPI ResolveHostThread(LPVOID arg) {
     int idx = (int)(intptr_t)arg; const char* const* h = kBootHosts[idx];
@@ -300,7 +300,7 @@ void DhtOnPacket(const char* data, int len, const Addr& from) {
         AddNode(id, from, false);
         BVal r = BVal::Dict();
         if (q == "ping") Reply(tid, from, r);
-        else if (q == "find_node") { ReplyNodes(r, a->str("target"), a, from); Reply(tid, from, r); }
+        else if (q == "find_node") { if (a->str("target").size() != 20) return; ReplyNodes(r, a->str("target"), a, from); Reply(tid, from, r); }
         else if (q == "get_peers") {
             bytes ih = a->str("info_hash"); if (ih.size() != 20) return;
             r["token"] = BVal::Str(MakeToken(from, g_secret));
@@ -311,7 +311,7 @@ void DhtOnPacket(const char* data, int len, const Addr& from) {
             bytes ih = a->str("info_hash"), tok = a->str("token"); if (ih.size() != 20) return;
             if (tok != MakeToken(from, g_secret) && tok != MakeToken(from, g_oldSecret)) return;
             Addr pa = from; if (a->num("implied_port") == 0) pa.port = (uint16_t)a->num("port");
-            if (g_store.size() < 2000 || g_store.count(ih)) {
+            if (pa.port && (g_store.size() < 2000 || g_store.count(ih))) {
                 auto& v = g_store[ih]; bool f = false; for (auto& e : v) if (e.first == pa) { e.second = NowMs(); f = true; }
                 if (!f && v.size() < 100) v.push_back({pa, NowMs()});
             }

@@ -84,7 +84,7 @@ public class BittiService extends Service {
     /** Why downloads are held: "Waiting for Wi-Fi", "Waiting for charger", "Battery low", or "". */
     static volatile String policyReason = "";
 
-    private static volatile BittiService inst;
+    static volatile BittiService inst; // package-private: Report reads the version name
     private static volatile boolean bulkRpc = true;       // engine offers torrents.pauseAll / resumeAll
     private static volatile int pendingBulk = 0;          // 1 = pause all, 2 = resume all, applied when the engine is up
     private static final Object pollLock = new Object();
@@ -101,7 +101,7 @@ public class BittiService extends Service {
     private Thread supervisor;
     private DnsProxy dns;
     private PowerManager.WakeLock wl;
-    private boolean fgStarted = false;
+    private volatile boolean fgStarted = false;
     private volatile boolean fgSuspended = false;     // foreground deliberately dropped because nothing is running
     private long fgIdleSince = 0; private boolean fgDeniedLogged = false;
     private BroadcastReceiver powerRcv;
@@ -409,8 +409,8 @@ public class BittiService extends Service {
         android.util.Log.e("BITTIDBG", m);
         try {
             File d = c.getExternalFilesDir(null); if (d == null) return;
-            java.io.FileWriter w = new java.io.FileWriter(new File(d, "engine.log"), true);
-            w.write(new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + " " + m + "\n"); w.close();
+            File f = new File(d, "engine.log"); boolean more = f.length() < 1 << 20; // starts over at 1 MB instead of growing for ever
+            try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(f, more), "UTF-8")) { w.write(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date()) + " " + m + "\n"); }
         } catch (Throwable ignored) { }
     }
 
@@ -495,22 +495,20 @@ public class BittiService extends Service {
         try {
             File dst = new File(data, "dht.dat");
             if (dst.exists() && dst.length() > 0) return;
-            java.io.InputStream in = getAssets().open("dht.dat");
-            java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
-            byte[] b = new byte[8192]; int n;
-            while ((n = in.read(b)) > 0) out.write(b, 0, n);
-            out.close(); in.close();
+            try (java.io.InputStream in = getAssets().open("dht.dat"); java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
             dlog(this, "seeded dht.dat from assets");
         } catch (java.io.FileNotFoundException ignored) {                   // no asset: normal
         } catch (Throwable t) { dlog(this, "dht seed: " + t); }
     }
 
     private static String readFile(File f) {
-        try {
-            FileInputStream in = new FileInputStream(f);
+        try (FileInputStream in = new FileInputStream(f)) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[512]; int n;
             while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-            in.close(); return bo.toString("UTF-8");
+            return bo.toString("UTF-8");
         } catch (Exception e) { return ""; }
     }
 

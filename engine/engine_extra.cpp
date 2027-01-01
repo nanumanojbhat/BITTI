@@ -376,19 +376,33 @@ void eng::GetTrackerHealth(std::vector<TrackerHealthRow>& out, int maxRows) {
     std::sort(out.begin(), out.end(), [](const TrackerHealthRow& a, const TrackerHealthRow& b) { if (a.skipped != b.skipped) return a.skipped > b.skipped; return a.fails > b.fails; });
     if (maxRows > 0 && (int)out.size() > maxRows) out.resize(maxRows);
 }
+// true for an address inside this PC or home network, or anything that is not plainly a public host name or public IP
+bool UrlIsLocal(const std::string& url) {
+    size_t a = url.find("://"); if (a == std::string::npos) return true; a += 3; std::string h = url.substr(a, url.find_first_of("/?#\\", a) - a);
+    size_t at = h.rfind('@'); if (at != std::string::npos) h.erase(0, at + 1);
+    if (!h.empty() && h[0] == '[') { in6_addr v6; size_t e = h.find(']'); return e == std::string::npos || inet_pton(AF_INET6, h.substr(1, e - 1).c_str(), &v6) != 1 || (((const uint8_t*)&v6)[0] & 0xE0) != 0x20; }
+    h = h.substr(0, h.find(':')); while (!h.empty() && h.back() == '.') h.pop_back(); for (auto& c : h) c = (char)tolower((unsigned char)c);
+    size_t dot = h.rfind('.'); if (dot == std::string::npos) return true; std::string last = h.substr(dot + 1);
+    for (const char* s : { "localhost", "local", "lan", "home", "internal", "intranet", "arpa", "localdomain" }) if (last == s) return true;
+    if (!last.empty() && last.find_first_not_of("0123456789abcdefx") == std::string::npos && isdigit((unsigned char)last[0])) { // ends in a number: an IPv4 address in some spelling; only the normal one is accepted
+        in_addr v4; if (inet_pton(AF_INET, h.c_str(), &v4) != 1) return true; uint32_t ip = ntohl(v4.s_addr); uint8_t x = ip >> 24, y = (ip >> 16) & 255;
+        return x == 0 || x == 10 || x == 127 || x >= 224 || (x == 172 && (y & 0xF0) == 16) || (x == 192 && y == 168) || (x == 169 && y == 254) || (x == 100 && (y & 0xC0) == 64);
+    }
+    return false;
+}
 bool UrlHostIsV6Literal(const std::string& url) { size_t a = url.find("://"); return a != std::string::npos && a + 3 < url.size() && url[a + 3] == '['; }
 // an IPv6 default route whose source address is a global unicast one (2000::/3); asks the kernel only (connect() on UDP sends nothing). Cached 5 s.
 bool HaveGlobalV6() {
-    static u64 at = 0; static bool v = false; u64 now = NowMs(); if (at && now - at < 5000) return v; at = now; v = false;
-    if (getenv("BITTI_TEST_V6")) { v = true; return true; } // test hook: pretend a global IPv6 address exists (loopback ::1 tests)
+    static std::atomic<u64> at{0}; static std::atomic<bool> last{false}; u64 now = NowMs(); if (at && now - at < 5000) return last; bool v = false; // any thread: trackers, DNS and the DHT ask
+    if (getenv("BITTI_TEST_V6")) return true; // test hook: pretend a global IPv6 address exists (loopback ::1 tests)
     SOCKET t = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP); if (t == INVALID_SOCKET) return false;
     sockaddr_in6 g = {}; g.sin6_family = AF_INET6; g.sin6_port = htons(53); inet_pton(AF_INET6, "2001:4860:4860::8888", &g.sin6_addr);
     if (connect(t, (sockaddr*)&g, sizeof g) == 0) { sockaddr_in6 me = {}; socklen_t ml = sizeof me; if (getsockname(t, (sockaddr*)&me, &ml) == 0) v = (((const uint8_t*)&me.sin6_addr)[0] & 0xE0) == 0x20; }
-    closesocket(t); return v;
+    closesocket(t); last = v; at = now; return v;
 }
 
 void ApplyPublicTrackersAll(); // engine_core.cpp
-static volatile bool g_trkRefreshNow = false, g_trkForce = false;
+static std::atomic<bool> g_trkRefreshNow{false}, g_trkForce{false};
 void TrackerListRefreshSoon() { g_trkRefreshNow = true; }
 void eng::RefreshTrackerList() { g_trkRefreshNow = true; g_trkForce = true; }
 void eng::GetTrackerListInfo(TrackerListInfo& out) {

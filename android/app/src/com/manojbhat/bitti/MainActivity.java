@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
         public void backRestore() { for (int i = 0; i < pageViews.length; i++) { pageViews[i].setScaleX(1f); pageViews[i].setScaleY(1f); pageViews[i].setVisibility(i == page ? View.VISIBLE : View.GONE); } }
     };
     /** True when the next back press leaves the current page for another page (so the gesture animation applies). */
-    private boolean pageChangeOnBack() { return !selecting && !HomeOnboard.visible() && page != PAGE_LIST && !(page == PAGE_LIST && searchRow.getVisibility() == View.VISIBLE); }
+    private boolean pageChangeOnBack() { return !selecting && !HomeOnboard.visible() && page != PAGE_LIST; }
     private int backTarget() { return page == PAGE_SUB ? PAGE_SETTINGS : PAGE_LIST; }
 
     void handleBack() {

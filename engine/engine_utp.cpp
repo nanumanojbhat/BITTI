@@ -254,7 +254,7 @@ static void OnPacketForConn(UtpConn* c, uint8_t type, const char* d, int n) {
         const char* pl = d + off; int plen = n - off;
         int dist = (int)(uint16_t)(seq - (uint16_t)(c->ack + 1));
         if (dist == 0) {
-            if (type == UT_DATA) { c->rbuf.append(pl, plen); c->ack = seq; } else { c->ack = seq; c->gotFin = true; }
+            if (type == UT_DATA) { if (c->rbuf.size() > URBUF + URBUF / 4) return; /* sends on although the window is shut: not taken, not acknowledged */ c->rbuf.append(pl, plen); c->ack = seq; } else { c->ack = seq; c->gotFin = true; }
             Deliver(c); c->ackPending = true;
         } else if (dist > 0 && dist < 1024) {
             if (type == UT_DATA) { if (!c->ooo.count(seq) && c->oooBytes + plen < URBUF) { c->ooo[seq] = bytes(pl, plen); c->oooBytes += plen; } }

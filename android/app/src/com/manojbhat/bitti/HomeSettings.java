@@ -376,7 +376,9 @@ final class HomeSettings {
         LinearLayout bar = Ui.hbox(c); bar.setPadding(dp(12), dp(10), dp(12), 0);
         bar.addView(r.button("Refresh", false, new View.OnClickListener() { public void onClick(View v) { loadLog(); } }), Ui.lp(c, -2, -2, 0, 0, 0, 8, 0));
         bar.addView(r.button("Copy log", false, new View.OnClickListener() { public void onClick(View v) {
-            if (vLog != null) { copy("BITTI log", vLog.getText().toString()); UiHaptic.confirm(v); a.snack("Log copied"); } } }));
+            if (vLog != null) { copy("BITTI log", vLog.getText().toString()); UiHaptic.confirm(v); a.snack("Log copied"); } } }), Ui.lp(c, -2, -2, 0, 0, 0, 8, 0));
+        bar.addView(r.button("Send report", false, new View.OnClickListener() { public void onClick(View v) {
+            Report.offer(c, "log", "Status: " + BittiService.status + "\n\n" + (vLog != null ? vLog.getText().toString() : "")); } }));
         subBody.addView(bar);
         loadLog();
     }

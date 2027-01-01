@@ -1,8 +1,8 @@
 # Privacy
 
-BITTI collects no telemetry, no analytics and no crash reports. It has no account, no advertising code and no server of its own. Nothing about you or your torrents is sent to the developer.
+BITTI collects no telemetry and no analytics, and sends no crash or usage report on its own. It has no account, no advertising code and no server of its own. The only way a report leaves your device is if you tap "Send report" yourself (see below). Nothing about you or your torrents is sent to the developer.
 
-A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.8, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
+A torrent program still has to talk to other computers. This is every connection the engine, the apps and the project page make in version 2.1.9, taken from the source code. Whoever is at the other end can see your IP address, unless you use your own VPN or proxy, and handles it under their own rules.
 
 ## BITTI's own requests
 **Offline mode** (Windows: Settings, Connection. Android: Settings, Privacy & Security) stops all of these.
@@ -44,6 +44,9 @@ The browser extension passes the link you right-click to BITTI. It reads no page
 
 ## The project page
 nanumanojbhat.github.io/BITTI is hosted by GitHub Pages and asks GitHub (api.github.com and raw.githubusercontent.com) for the version, the download count and the last VirusTotal result. It sets no cookies and has no analytics. A file you drop on the fake-file test is read in your browser and never uploaded. The project shows every release (setup and APK) to VirusTotal. The apps never send anything there.
+
+## Sending a report (only if you choose)
+After a crash, or from Settings → Advanced on Android, you can send the developer a crash report or the recent log to help fix a bug. This is entirely manual and off unless you tap it: BITTI has no reporting server and uploads nothing in the background. Before the report is shown or sent, BITTI removes the parts of a log that could reveal what you are downloading — peer IP addresses, info-hashes, magnet links and file paths. You see the full text first and choose where it goes (email, a messaging app, anywhere) through the system share sheet.
 
 ## What stays on your device
 Settings, torrents, resume data, the swarm diary, download history and logs. A proxy password is encrypted by Windows, or kept in the app's private storage on Android, and is never part of a backup. Uninstall, or delete the BITTI data folder, to remove it all.

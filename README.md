@@ -84,7 +84,7 @@ World's fastest? We will not say that, because nobody can.
 ## Build it yourself
 ```bash
 bash tools/build_rtc.sh windows /tmp/rtc && RTC_DIR=/tmp/rtc sh windows/build.sh   # mingw-w64, ninja
-sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.8
+sh packaging/windows-installer/build.sh "$PWD/windows/BITTI.exe" 2.1.9
 bash tools/build_rtc.sh android /tmp/rta && RTC_DIR=/tmp/rta bash android/build_daemon.sh && ANDROID_JAR=... BUILD_TOOLS=... bash android/app/build.sh
 bash tools/build_rtc.sh linux /tmp/rtl && RTC_DIR=/tmp/rtl bash tests/engine/build_native.sh && build/linux/unit && python3 tests/engine/test_swarm.py build/linux/bittid
 ```

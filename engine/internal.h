@@ -193,7 +193,7 @@ struct Torrent {
     // metadata exchange
     int64_t metaSize = 0; std::vector<bytes> metaPieces; std::vector<u64> metaReqAt;
     // checking
-    volatile double checkProgress = 0; volatile bool checkCancel = false; HANDLE checkThread = nullptr;
+    std::atomic<double> checkProgress{0}; std::atomic<bool> checkCancel{false}; HANDLE checkThread = nullptr;
     // misc timers
     u64 lastChoke = 0, lastOptimistic = 0, lastDht = 0, lastSave = 0; Peer* optimistic = nullptr;
     std::map<int, HANDLE> fh; // open file handles
@@ -207,7 +207,7 @@ struct Torrent {
     // piece picker cache (rarest first order)
     std::vector<int> pickOrder; size_t pickStart = 0; bool pickDirty = true; u64 pickBuilt = 0;
     // move storage
-    bool moving = false; volatile bool moveCancel = false; volatile double moveProgress = 0; HANDLE moveThread = nullptr; std::wstring moveDest;
+    bool moving = false; std::atomic<bool> moveCancel{false}; std::atomic<double> moveProgress{0}; HANDLE moveThread = nullptr; std::wstring moveDest;
     u64 lastLsd = 0; std::map<int, std::vector<uint8_t>> resumeParts; // partial pieces from resume data
     bool privKnown = false, removeKilled = false; std::vector<WebSeed> webSeeds; u64 activeSince = 0, zeroSince = 0, lastStallFix = 0, lastTurnover = 0;
     // ---- BEP 52 (v2 / merkle) state; v2 == pure-v2 torrent (hybrids use the v1 path)
@@ -286,7 +286,7 @@ extern int g_port;
 extern SOCKET g_udp, g_udp6;
 bool SendDgram(const char* d, int n, const Addr& to); // UDP datagram via the v4 or v6 socket matching `to`
 extern std::wstring g_dataDir;
-extern volatile bool g_running;
+extern std::atomic<bool> g_running;
 extern std::wstring g_upnpStatus;
 extern std::wstring g_natpmpStatus;
 
@@ -337,7 +337,7 @@ extern std::wstring g_natpmpStatus;
 void DhtInit(const bytes& savedState);
 bytes DhtSave();
 void DhtOnPacket(const char* data, int len, const Addr& from); // IPv4 and IPv6 (BEP 32)
-void DhtVoteExternalIp(const bytes& ip); // 4 or 16 raw bytes (BEP 10 yourip / BEP 42)
+void DhtVoteExternalIp(const bytes& ip, uint32_t voter); // 4 or 16 raw bytes (BEP 10 yourip / BEP 42)
 bool DhtScrapeStart(Torrent* t); // BEP 33
 void DhtTick();
 bool DhtGetPeers(Torrent* t);   // false: no lookup could be started (routing table empty) - caller retries soon
@@ -394,7 +394,7 @@ void LsdAnnounce(Torrent* t);
 void StartTrackerListUpdater();
 // tracker health table (engine_extra.cpp): one entry per scheme+host:port, shared by every torrent
 void TrackerHealthNote(const std::string& url, bool ok, int ms); bool TrackerHealthSkip(const std::string& url); double TrackerHealthScore(const std::string& url); void TrackerHealthReset();
-bool UrlHostIsV6Literal(const std::string& url); bool HaveGlobalV6(); // an IPv6 default route with a global source address exists (cached a few seconds)
+bool UrlHostIsV6Literal(const std::string& url); bool UrlIsLocal(const std::string& url); bool HaveGlobalV6(); // an IPv6 default route with a global source address exists (cached a few seconds)
 std::vector<std::string> ExtraTrackers(); void SetExtraTrackersText(const std::string& text);
 
 // privacy layer (engine_priv.cpp)

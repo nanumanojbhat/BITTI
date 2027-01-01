@@ -75,7 +75,7 @@ bool V2Setup(Torrent* t, const BVal& info, int64_t P, std::vector<FileEnt>& file
         if (f.len > 0 && off % P) { FileEnt pd; pd.pad = true; pd.len = P - off % P; pd.off = off; pd.path = L".pad\\" + std::to_wstring(++padN); files.push_back(pd); off += pd.len; }
         fe.off = off; int fidx = (int)files.size(); files.push_back(fe);
         if (f.len > 0) { Torrent::V2File v; v.fi = fidx; v.first = (int)(off / P); v.np = (int)((f.len + P - 1) / P); v.root = f.root; t->v2f.push_back(v); }
-        off += f.len;
+        off += f.len; if (off > (1LL << 50) || off / P > 0x3FFFFFFF) { err = L"Bad file entry"; return false; }
     }
     if (off <= 0) { err = L"Torrent has no data"; return false; }
     total = off; int np = (int)((off + P - 1) / P);
@@ -115,7 +115,9 @@ static void SendM(Peer* p, uint8_t id, const bytes& payload) { PutU32(p->outbuf,
 static bytes Hdr(const bytes& root, uint32_t base, uint32_t index, uint32_t len, uint32_t proof) { bytes b = root; PutU32(b, base); PutU32(b, index); PutU32(b, len); PutU32(b, proof); return b; }
 static const int MAXREQ = 512;
 
+static void TreesExpire();
 void V2Tick(Torrent* t) {
+    TreesExpire();
     if (!t->v2 || !t->hasMeta || !t->needLayers) return;
     u64 now = NowMs();
     for (auto p : t->peers) {
@@ -134,6 +136,18 @@ void V2Tick(Torrent* t) {
     }
 }
 
+// The whole hash tree of a file, kept for a minute: a peer asks for hundreds of ranges in a row, and building it for each one cost up to a second of work per request.
+struct HashTree { bytes root; u64 used = 0; std::vector<std::vector<H32>> lv; };
+static std::vector<HashTree> g_trees;
+static const HashTree& TreeOf(const bytes& root, const bytes& layer, int np, int64_t W, int level) {
+    for (auto& h : g_trees) if (h.root == root) { h.used = NowMs(); return h; }
+    if (g_trees.size() >= 4) g_trees.erase(std::min_element(g_trees.begin(), g_trees.end(), [](const HashTree& a, const HashTree& b) { return a.used < b.used; }));
+    HashTree h; h.root = root; h.used = NowMs(); h.lv.emplace_back((size_t)W);
+    for (int64_t i = 0; i < W; i++) { if (i < np) memcpy(h.lv[0][i].data(), layer.data() + i * 32, 32); else h.lv[0][i] = ZeroLevel(level); }
+    while (h.lv.back().size() > 1) { const auto& c = h.lv.back(); std::vector<H32> up(c.size() / 2); for (size_t i = 0; i < up.size(); i++) Hpair(c[2 * i].data(), c[2 * i + 1].data(), up[i].data()); h.lv.push_back(std::move(up)); }
+    g_trees.push_back(std::move(h)); return g_trees.back();
+}
+static void TreesExpire() { u64 now = NowMs(); g_trees.erase(std::remove_if(g_trees.begin(), g_trees.end(), [&](const HashTree& h) { return now - h.used > 60000; }), g_trees.end()); }
 bool V2OnMessage(Peer* p, uint8_t id, const char* pl, uint32_t n) {
     Torrent* t = p->t; if (!t->v2 && id == 21 && n >= 48) { SendM(p, 23, bytes(pl, 48)); return true; } // hybrid torrent: pieces are checked the v1 way here, so say no instead of staying silent
     if (!t->v2 || !t->hasMeta || n < 48) return true;
@@ -141,18 +155,13 @@ bool V2OnMessage(Peer* p, uint8_t id, const char* pl, uint32_t n) {
     int vi = -1; for (size_t i = 0; i < t->v2f.size(); i++) if (t->v2f[i].root == root) vi = (int)i;
     if (id == 21) { // someone asks us for hashes
         auto rej = [&]() { SendM(p, 23, Hdr(root, base, index, len, proof)); return true; };
-        if (vi < 0 || !t->v2f[vi].haveLayer || t->v2f[vi].np < 2 || base != (uint32_t)t->v2Level || len < 2 || len > (uint32_t)MAXREQ || (len & (len - 1)) || index % len) return rej();
+        if (vi < 0 || !t->v2f[vi].haveLayer || t->v2f[vi].np < 2 || base != (uint32_t)t->v2Level || len < 2 || len > (uint32_t)MAXREQ || (len & (len - 1)) || index % len || p->outbuf.size() > (2u << 20)) return rej();
         auto& v = t->v2f[vi]; int64_t W = NextPow2(v.np); if ((int64_t)index + len > W || proof > 40) return rej();
         bytes out = Hdr(root, base, index, len, proof);
         for (uint32_t k = 0; k < len; k++) { uint32_t i = index + k; if ((int)i < v.np) out += v.layer.substr(i * 32, 32); else out.append((const char*)ZeroLevel(t->v2Level).data(), 32); }
         if (proof) { // uncle hashes up the tree
-            std::vector<H32> lvl(W); for (int64_t i = 0; i < W; i++) { if (i < v.np) memcpy(lvl[i].data(), v.layer.data() + i * 32, 32); else lvl[i] = ZeroLevel(t->v2Level); }
-            int64_t at = index; int span = (int)len; int l = t->v2Level + Log2i(len);
-            // collapse the requested range to its subtree root level
-            std::vector<H32> cur = lvl; int curL = t->v2Level; int64_t node = index / len; int cl = Log2i(len);
-            for (int k = 0; k < cl; k++) { std::vector<H32> up; for (size_t i = 0; i + 1 < cur.size(); i += 2) { H32 h; Hpair(cur[i].data(), cur[i + 1].data(), h.data()); up.push_back(h); } cur.swap(up); curL++; }
-            (void)at; (void)span; (void)l;
-            for (uint32_t j = 0; j < proof; j++) { if (cur.size() <= 1) return rej(); int64_t sib = node ^ 1; out.append((const char*)cur[sib].data(), 32); std::vector<H32> up; for (size_t i = 0; i + 1 < cur.size(); i += 2) { H32 h; Hpair(cur[i].data(), cur[i + 1].data(), h.data()); up.push_back(h); } cur.swap(up); node >>= 1; curL++; }
+            const HashTree& ht = TreeOf(v.root, v.layer, v.np, W, t->v2Level); size_t lv = (size_t)Log2i(len); int64_t node = index / len;
+            for (uint32_t j = 0; j < proof; j++, lv++, node >>= 1) { if (lv + 1 >= ht.lv.size()) return rej(); out.append((const char*)ht.lv[lv][node ^ 1].data(), 32); }
         }
         SendM(p, 22, out); return true;
     }

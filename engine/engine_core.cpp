@@ -17,7 +17,7 @@ bytes g_peerId;
 int g_port = 0;
 SOCKET g_udp = INVALID_SOCKET, g_udp6 = INVALID_SOCKET;
 std::wstring g_dataDir;
-volatile bool g_running = false;
+std::atomic<bool> g_running{false};
 std::wstring g_upnpStatus = L"UPnP: off";
 
 static SOCKET g_listen = INVALID_SOCKET, g_listen6 = INVALID_SOCKET; // IPv4 + IPv6 (dual stack, BEP 7)
@@ -190,6 +190,7 @@ static std::wstring CleanStr(const BVal& info, const char* key) {
     bytes v = info.str(k8.c_str()); if (v.empty()) v = info.str(key); return FromUtf8(v);
 }
 
+static const int64_t MAXTOTAL = 1LL << 50; // 1 PiB: keeps every offset far from overflow
 static bool SetupFromInfo(Torrent* t, const bytes& infoRaw, std::wstring& err) {
     BVal info; if (!BDecode(infoRaw, info) || info.t != BVal::DICT) { err = L"Invalid info dictionary"; return false; }
     int64_t pl = info.num("piece length"); bytes pieces = info.str("pieces");
@@ -210,13 +211,13 @@ static bool SetupFromInfo(Torrent* t, const bytes& infoRaw, std::wstring& err) {
             for (auto& comp : pathL->l) { if (comp.t != BVal::STR || comp.s.empty()) continue; if (!fe.path.empty()) fe.path += L'\\'; fe.path += SanitizeComponent(FromUtf8(comp.s)); }
             if (fe.path.empty()) fe.path = L"_";
             bytes attr = f.str("attr"); fe.pad = attr.find('p') != bytes::npos || fe.path.find(L".____padding_file") != std::wstring::npos;
-            fe.off = off; off += fe.len; files.push_back(fe);
+            fe.off = off; off += fe.len; files.push_back(fe); if (off > MAXTOTAL) { err = L"Bad file length"; return false; }
         }
         t->multi = true;
     } else {
         FileEnt fe; fe.len = info.num("length"); fe.path = name; fe.off = 0; off = fe.len; files.push_back(fe); t->multi = false;
     }
-    if (off <= 0) { err = L"Torrent has no data"; return false; }
+    if (off <= 0) { err = L"Torrent has no data"; return false; } if (off > MAXTOTAL) { err = L"Bad file length"; return false; }
     int np = pure2 ? (int)((off + pl - 1) / pl) : (int)(pieces.size() / 20);
     if (!pure2 && (off + pl - 1) / pl != np) { err = L"Piece count mismatch"; return false; }
     // keep existing priorities if the caller set them before metadata arrived
@@ -479,7 +480,7 @@ static bool SuperOn(Torrent* t) { // another full copy was seen in the last ten 
     return t->superSeed && t->hasMeta && t->numPieces > 1 && t->haveCnt == t->numPieces && t->state == TS_SEEDING && !(t->fullSeenAt && NowMs() - t->fullSeenAt < 600000);
 }
 static void SuperOffer(Peer* p, int slot) { // the piece the swarm needs most and this peer has not got
-    Torrent* t = p->t; int best = -1; int64_t bs = 0; int n = t->numPieces, off = rand() % n;
+    Torrent* t = p->t; int best = -1; int64_t bs = 0; int n = t->numPieces, off = (int)(Rand32() % (uint32_t)n);
     if ((int)t->ssGiven.size() != n) t->ssGiven.assign(n, 0);
     if ((int)p->ssShown.size() != n) p->ssShown.assign(n, false);
     for (int k = 0; k < n; k++) { int i = (off + k) % n; if (p->ssShown[i] || ((int)p->bits.size() == n && p->bits[i])) continue; int64_t s = (int64_t)t->avail[i] * 4 + t->ssGiven[i]; if (best < 0 || s < bs) { best = i; bs = s; if (!s) break; } }
@@ -858,7 +859,7 @@ static void OnMetadataMsg(Peer* p, const bytes& payload) {
     DBG("metamsg type=%d piece=%d metaSize=%lld pieces=%d", type, piece, (long long)t->metaSize, (int)t->metaPieces.size());
     if (type == 0 && ForeignSwarm(p)) { if (p->extMeta) { BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(2); r["piece"] = BVal::Int(piece); SendExt(p, p->extMeta, BEncode(r)); } return; }
     if (type == 0) {
-        if (t->hasMeta && piece >= 0 && (int64_t)piece * 16384 < (int64_t)t->infoRaw.size() && p->extMeta) {
+        if (t->hasMeta && piece >= 0 && (int64_t)piece * 16384 < (int64_t)t->infoRaw.size() && p->extMeta && p->outbuf.size() < (2u << 20)) {
             BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(1); r["piece"] = BVal::Int(piece); r["total_size"] = BVal::Int((int64_t)t->infoRaw.size());
             bytes out = BEncode(r) + t->infoRaw.substr((size_t)piece * 16384, 16384); SendExt(p, p->extMeta, out);
         } else if (p->extMeta) { BVal r = BVal::Dict(); r["msg_type"] = BVal::Int(2); r["piece"] = BVal::Int(piece); SendExt(p, p->extMeta, BEncode(r)); }
@@ -984,7 +985,7 @@ static void UpdateClient(Peer* p) { std::wstring n = ClientName(p->peerId, p->vs
 static void OnDontHave(Peer* p, const bytes& body) {
     Torrent* t = p->t; if (body.size() < 4 || !t->hasMeta) return;
     uint32_t idx = ((uint8_t)body[0] << 24) | ((uint8_t)body[1] << 16) | ((uint8_t)body[2] << 8) | (uint8_t)body[3];
-    if ((int)idx >= t->numPieces || (int)idx >= (int)p->bits.size() || !p->bits[idx]) return;
+    if (idx >= (uint32_t)t->numPieces || idx >= p->bits.size() || !p->bits[idx]) return; // unsigned: a number above 2^31 must not pass as negative
     p->bits[idx] = false; p->haveCnt--; if (t->avail[idx] > 0) t->avail[idx]--;
     p->seed = false; t->pickDirty = true; RecountInteresting(t, p);
 }
@@ -998,7 +999,7 @@ static void OnTex(Peer* p, const bytes& body) {
     Torrent* t = p->t; if (t->isPrivate || ForeignSwarm(p)) return;
     BVal d; if (!BDecode(body, d) || d.t != BVal::DICT) return;
     const BVal* a = d.get("added"); if (!a || a->t != BVal::LIST) return;
-    int n = 0; for (auto& e : a->l) { if (e.t != BVal::STR || e.s.size() > 400 || n >= 30 || t->trackers.size() >= 80) break; AddTrackerUrl(t, std::string(e.s.begin(), e.s.end())); n++; }
+    int n = 0; for (auto& e : a->l) { if (e.t != BVal::STR || e.s.size() > 400 || n >= 30 || t->trackers.size() >= 80) break; if (UrlIsLocal(std::string(e.s.begin(), e.s.end()))) continue; /* a stranger must not point us at the router or at this PC */ AddTrackerUrl(t, std::string(e.s.begin(), e.s.end())); n++; }
 }
 static Addr PeerDialAddr(Peer* q) { Addr a = q->addr; if (q->incoming && q->listenPort) a.port = q->listenPort; return a; }
 static void SendHole(Peer* p, int type, const Addr& a, uint32_t err = 0) {
@@ -1028,14 +1029,14 @@ static void OnHolepunch(Peer* p, const bytes& body) {
     }
 }
 static void OnExtended(Peer* p, const bytes& payload) {
-    if (payload.empty()) return;
+    if (payload.empty() || payload.size() > 512 * 1024) return; // the largest real one (a 16 KiB metadata piece, a tracker list) is far smaller
     int id = (uint8_t)payload[0]; bytes body = payload.substr(1);
     if (id == 0) {
         BVal d; if (!BDecode(body, d) || d.t != BVal::DICT) return;
         if (const BVal* m = d.get("m")) { p->extMeta = (int)m->num("ut_metadata"); p->extPex = (int)m->num("ut_pex"); p->extHole = (int)m->num("ut_holepunch"); int ot = p->extTex; p->extTex = (int)m->num("lt_tex"); if (p->extTex && !ot) SendTex(p); }
         p->metaSize = d.num("metadata_size"); int64_t rq = d.num("reqq", 250); p->reqq = (int)std::max<int64_t>(2, std::min<int64_t>(rq, 2000));
         int64_t lp = d.num("p"); if (lp > 0 && lp < 65536) p->listenPort = (uint16_t)lp;
-        { bytes yip = d.str("yourip"); if (yip.size() == 4 || yip.size() == 16) DhtVoteExternalIp(yip); } // BEP 10: our address as this peer sees it (BEP 42 vote)
+        { bytes yip = d.str("yourip"); if (yip.size() == 4 || yip.size() == 16) DhtVoteExternalIp(yip, p->addr.ip); } // BEP 10: our address as this peer sees it (BEP 42 vote)
         if (p->incoming && p->listenPort && !ForeignSwarm(p) && !p->t->isPrivate) { // WP8: an incoming peer's listen port is a dialable address worth caching
             Addr la = p->addr; la.port = p->listenPort;
             if (la.valid() && !IpBlocked(la) && p->t->cands.size() <= 3000) { auto ci = p->t->cands.find(la); if (ci == p->t->cands.end()) { Candidate c; c.source = 5; p->t->cands[la] = c; ci = p->t->cands.find(la); } ci->second.worked = true; ci->second.lastGood = UnixNow(); p->t->pcDirty = true; }
@@ -1130,6 +1131,7 @@ static bool HandleMessage(Peer* p, const char* d, uint32_t len) {
     return !p->dead;
 }
 
+static const size_t MAXOUT = 16u << 20; // unsent answers one peer may make us hold
 static void ProcessInput(Peer* p) {
     size_t pos = 0; bytes& in = p->inbuf;
     while (!p->dead) {
@@ -1157,6 +1159,7 @@ static void ProcessInput(Peer* p) {
         if (len > 4 * 1024 * 1024) { KillPeer(p, true); return; }
         if (in.size() - pos - 4 < len) break;
         if (!HandleMessage(p, in.data() + pos + 4, len)) return;
+        if (p->outbuf.size() > MAXOUT) { KillPeer(p); return; } // asks and asks but never reads the answers
         pos += 4 + len;
     }
     if (pos) in.erase(0, pos);
