@@ -41,6 +41,8 @@ jobs:
       - run: sudo python3 tests/engine/test_swarm.py build/linux/bittid   # root: one test plugs in a pretend drive under /mnt
       - run: python3 tests/engine/test_daemon.py build/linux/bittid
       - run: python3 tests/engine/test_many.py build/linux/bittid
+      - name: A hostile peer and a hostile DHT node (plain build, so the memory caps are really measured)
+        run: python3 tests/engine/test_hostile.py build/linux/bittid
       - name: Hybrid torrents against libtorrent
         run: pip install -q --require-hashes -r tests/deps/hybrid.txt && python3 tests/engine/test_hybrid.py build/linux/bittid
       - name: VPN drop, VPN reconnect and proxies, every packet counted
